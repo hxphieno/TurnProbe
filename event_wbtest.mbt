@@ -16,7 +16,7 @@ test "strict envelopes" {
 
 ///|
 test "duplicate fields and unsafe labels" {
-  assert_true(parse_row("{\"seq\":1,\"seq\":2}") is None)
+  assert_true(parse_row("{\"seq\":1,\"seq\":2}") is Err("duplicate_key"))
   for name in ["", "a/b", "a b", "a\nb", "🎛"] {
     assert_true(identifier(Some(Json::string(name))) is None)
   }

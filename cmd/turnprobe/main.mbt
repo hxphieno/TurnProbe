@@ -1,6 +1,6 @@
 ///|
 let help =
-  #|TurnProbe 0.1.0 | offline agent call audit
+  #|TurnProbe 0.1.1 | offline agent call audit
   #|Usage: turnprobe (check|replay) [--session ID] [--through N] [--json] [--codex] FILE
   #|Use --session=ID for IDs starting with --.
   #|--through N limits the audit to physical lines 1..N (including blank lines).
@@ -75,11 +75,13 @@ async fn bounded(reader : &@io.BinaryReader) -> String {
   let buffer = @buffer.Buffer()
   while reader.read() is Some(chunk) {
     if buffer.length() + chunk.length() > 16777216 {
-      fail("size")
+      raise InputProblem("input_too_large")
     }
     buffer.write_bytesview(chunk)
   }
-  @utf8.decode(buffer.to_bytes())
+  @utf8.decode(buffer.to_bytes()) catch {
+    _ => raise InputProblem("invalid_utf8")
+  }
 }
 
 ///|
@@ -87,7 +89,9 @@ async fn input(path : String) -> String {
   if path == "-" {
     return bounded(@stdio.stdin)
   }
-  let file = @fs.open(path, mode=ReadOnly)
+  let file = @fs.open(path, mode=ReadOnly) catch {
+    _ => raise InputProblem("open_failed")
+  }
   defer file.close()
   bounded(file)
 }
@@ -99,7 +103,8 @@ fn render(report : @audit.Report) -> String {
     rows.push("SNAPSHOT through L\{n} (later records excluded)")
   }
   for issue in report.issues {
-    rows.push("! L\{issue.line} \{issue.code}")
+    let location = if issue.line == 0 { "input" } else { "L\{issue.line}" }
+    rows.push("! \{location} \{issue.code} - \{hint(issue.code)}")
   }
   for s in report.sessions {
     rows.push(
@@ -130,7 +135,9 @@ fn render(report : @audit.Report) -> String {
       } else {
         " (first L\{f.related_line})"
       }
-      rows.push("  ! L\{f.line} #\{f.seq} \{f.code}\{ref_line}")
+      rows.push(
+        "  ! L\{f.line} #\{f.seq} \{f.code}\{ref_line} - \{hint(f.code)}",
+      )
     }
   }
   rows.push(if report.clean { "CLEAN" } else { "REVIEW" })
@@ -141,18 +148,25 @@ fn render(report : @audit.Report) -> String {
 async fn main {
   let args = @env.args()[1:]
   if args is ["--help"] {
-    println(help)
+    @stdio.stdout.text.write(help + "\n") catch {
+      _ => {
+        fatal("write_failed", false)
+        @env.exit(2)
+      }
+    }
     return
   }
   guard options(args) is Some(opts) else {
-    @stdio.stderr.text.write(help + "\n")
+    fatal("usage", args.contains("--json"))
     @env.exit(2)
   }
   let data = input(opts.path) catch {
+    InputProblem(code) => {
+      fatal(code, opts.json)
+      @env.exit(2)
+    }
     _ => {
-      @stdio.stderr.text.write(
-        "turnprobe: cannot read UTF-8 input (16 MiB maximum)\n",
-      )
+      fatal("read_failed", opts.json)
       @env.exit(2)
     }
   }
@@ -171,13 +185,17 @@ async fn main {
       replay=opts.replay,
     )
   }
-  println(
-    if opts.json {
-      @json.to_json(report).stringify()
-    } else {
-      render(report)
-    },
-  )
+  let output = if opts.json {
+    @json.to_json(report).stringify()
+  } else {
+    render(report)
+  }
+  @stdio.stdout.text.write(output + "\n") catch {
+    _ => {
+      fatal("write_failed", opts.json)
+      @env.exit(2)
+    }
+  }
   if !report.clean {
     @env.exit(1)
   }

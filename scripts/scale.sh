@@ -3,4 +3,4 @@ set -eu
 cd "$(dirname "$0")/.."
 . ./scripts/env.sh
 moon build --target native --release -q >/dev/null
-python3 tests/scale.py "$bin"
+python3 -E tests/scale.py "$bin"

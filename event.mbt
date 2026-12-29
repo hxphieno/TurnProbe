@@ -57,16 +57,66 @@ fn json_lines(input : String) -> Iter[StringView] {
 }
 
 ///|
-fn parse_row(input : StringView) -> Map[String, Json]? {
+/// Bound the heap used for discarded payloads before asking core/json to
+/// allocate the tree. Brackets inside JSON strings must have no effect.
+fn too_deep(input : StringView) -> Bool {
+  if input.length() <= 128 {
+    return false
+  }
+  let mut depth = 0
+  let mut quoted = false
+  let mut escape = false
+  for c in input {
+    if quoted {
+      if escape {
+        escape = false
+      } else if c == '\\' {
+        escape = true
+      } else if c == '"' {
+        quoted = false
+      }
+    } else {
+      match c {
+        '"' => quoted = true
+        '[' | '{' => {
+          depth += 1
+          if depth > 128 {
+            return true
+          }
+        }
+        ']' | '}' => {
+          if depth == 0 {
+            return false
+          }
+          depth -= 1
+        }
+        _ => ()
+      }
+    }
+  }
+  false
+}
+
+///|
+/// RC3 exposes typed parse errors. Keep their translation isolated here:
+/// never interpolate a parser error (it may echo keys or source data).
+#warnings("-alert_visibility")
+fn parse_row(input : StringView) -> Result[Map[String, Json], String] {
+  if too_deep(input) {
+    return Err("nesting_limit")
+  }
   let row = @json.parse(
     input,
     reject_duplicate_keys=true,
     preserve_number_repr=true,
   ) catch {
-    _ => return None
+    @json.DuplicateKey(_, _) => return Err("duplicate_key")
+    @json.InvalidEof => return Err("incomplete_json")
+    @json.DepthLimitExceeded => return Err("nesting_limit")
+    _ => return Err("bad_json_object")
   }
   match row {
-    Object(obj) => Some(obj)
-    _ => None
+    Object(obj) => Ok(obj)
+    _ => Err("bad_json_object")
   }
 }

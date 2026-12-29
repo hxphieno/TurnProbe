@@ -26,8 +26,8 @@ fn scan(
       continue
     }
     let problem = match parse_row(row) {
-      Some(obj) => consume(obj, line)
-      None => Some("bad_json_object")
+      Ok(obj) => consume(obj, line)
+      Err(code) => Some(code)
     }
     if problem is Some(code) {
       barrier = barrier.min(line)

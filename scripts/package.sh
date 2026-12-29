@@ -8,4 +8,4 @@ if [ ! -d .git ] && [ ! -f .git ]; then
   exit 2
 fi
 moon package --frozen --list
-python3 tests/package.py
+python3 -E tests/package.py

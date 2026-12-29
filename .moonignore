@@ -15,7 +15,7 @@
 /cmd/*
 !/cmd/turnprobe/
 /cmd/turnprobe/*
-!/cmd/turnprobe/main.mbt
+!/cmd/turnprobe/*.mbt
 !/cmd/turnprobe/moon.pkg
 !/cmd/turnprobe/pkg.generated.mbti
 /docs/*
