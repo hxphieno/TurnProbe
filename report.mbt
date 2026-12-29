@@ -80,8 +80,18 @@ pub fn audit(
   let groups : Map[String, Array[Event]] = Map([])
   let mut barrier = 2147483647
   let mut line = 0
-  for row in input.split("\n") {
+  for row in json_lines(input) {
     line += 1
+    if line > 100000 {
+      barrier = barrier.min(line)
+      issues.push(finding(line, "line_limit"))
+      break
+    }
+    if row.length() > 1048576 {
+      barrier = barrier.min(line)
+      issues.push(finding(line, "row_too_long"))
+      break
+    }
     if row.trim(chars=" \t\r").is_empty() {
       continue
     }
@@ -129,7 +139,7 @@ fn summarize(
   source : String,
 ) -> Report {
   let names = groups.keys().to_array()
-  names.sort()
+  names.sort_by(String::lexical_compare)
   let sessions = []
   let mut clean = issues.is_empty()
   for name in names {

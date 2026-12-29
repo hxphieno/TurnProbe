@@ -16,8 +16,18 @@ pub fn audit_codex(
   let issues = []
   let mut line = 0
   let mut barrier = 2147483647
-  for row in input.split("\n") {
+  for row in json_lines(input) {
     line += 1
+    if line > 100000 {
+      barrier = barrier.min(line)
+      issues.push(finding(line, "line_limit"))
+      break
+    }
+    if row.length() > 1048576 {
+      barrier = barrier.min(line)
+      issues.push(finding(line, "row_too_long"))
+      break
+    }
     if row.trim(chars=" \t\r").is_empty() {
       continue
     }

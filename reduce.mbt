@@ -90,7 +90,7 @@ fn reduce(
     }
   }
   let pending = state.pending.keys().to_array()
-  pending.sort()
+  pending.sort_by(String::lexical_compare)
   let action = if blocked {
     "repair_log"
   } else if !pending.is_empty() {

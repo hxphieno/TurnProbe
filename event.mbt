@@ -50,6 +50,13 @@ fn envelope(obj : Map[String, Json], line : Int32) -> Event? {
 }
 
 ///|
+/// Strip a single optional UTF-8 BOM at the start, never within records.
+fn json_lines(input : String) -> Iter[StringView] {
+  let text = input.strip_prefix("\u{FEFF}").unwrap_or(input[:])
+  text.strip_suffix("\n").unwrap_or(text).split("\n")
+}
+
+///|
 fn parse_row(input : StringView) -> Map[String, Json]? {
   let row = @json.parse(
     input,
