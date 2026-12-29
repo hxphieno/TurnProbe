@@ -52,6 +52,17 @@ test "codex status cannot silently become success" {
 }
 
 ///|
+test "completed item keeps its identity but is no longer running" {
+  let data = turn +
+    item("started", "in_progress") +
+    item("completed", "completed")
+  let changed = data + item("completed", "completed", kind="agent_message")
+  assert_eq(@turnprobe.audit_codex(changed).issues[0].code, "item_type_changed")
+  let stale = data + item("updated", "in_progress")
+  assert_eq(@turnprobe.audit_codex(stale).issues[0].code, "bad_update")
+}
+
+///|
 test "separate codex turns do not imply recovery" {
   let r = @turnprobe.audit_codex(
     turn +

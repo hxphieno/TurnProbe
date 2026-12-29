@@ -49,6 +49,26 @@ def check_examples():
     assert b"charge" in run("replay", "--session", "cart", path, status=1)
     run("check", "--session", "absent", path, status=1)
     run("check", "--codex", "--session", "lab:1", EX / "codex.jsonl")
+    dashed = encode([dict(session="--foo", seq=1, type="start"), dict(session="--foo", seq=2, type="finish")])
+    run("check", "--session=--foo", "-", data=dashed)
+    for kind, extra, code in [
+        ("mcp_tool_call", {"server": "HIDDEN"}, "item_identity_changed"),
+        ("mcp_tool_call", {"tool": "HIDDEN"}, "item_identity_changed"),
+        ("command_execution", {"command": "HIDDEN"}, "item_identity_changed"),
+        ("command_execution", {"exit_code": 7}, "contradictory_result"),
+        ("command_execution", {"exit_code": 0.1}, "bad_exit_code"),
+        ("mcp_tool_call", {"error": {"message": "HIDDEN"}}, "contradictory_result"),
+    ]:
+        tool = {"type": kind, "id": "x"}
+        origin = {"command": "demo"} if kind == "command_execution" else {"tool": "reserve", "server": "lab"}
+        rows = [dict(type="thread.started", thread_id="s"), dict(type="turn.started"),
+                dict(type="item.started", item=dict(tool, status="in_progress", **origin)),
+                dict(type="item.completed", item=dict(tool, status="completed", **extra)),
+                dict(type="turn.completed")]
+        out = run("check", "--codex", "--json", "-", data=encode(rows), status=1)
+        r = json.loads(out)
+        assert r["issues"][0]["code"] == code and b"HIDDEN" not in out
+        assert r["sessions"][0]["pending"] == ["x"] and r["sessions"][0]["succeeded"] == 0
     sample = (EX / "reconciled.jsonl").read_bytes()
     run("check", "-", data=b"\xef\xbb\xbf" + sample.strip().replace(b"\n", b"\r\n"))
     for n in [0, 100001, "01", "1.0"]:

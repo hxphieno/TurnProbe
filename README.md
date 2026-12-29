@@ -60,7 +60,7 @@ turnprobe (check|replay) [--session ID] [--through N] [--json] [--codex] FILE
 | 入口或选项 | 行为 |
 | --- | --- |
 | `check` / `replay` | 前者给出统计，后者额外列出已采信的状态变化 |
-| `--session` | 精确匹配一个会话。结构损坏仍影响所有会话，找不到会话返回 1 |
+| `--session` | 精确匹配一个会话。以 `--` 开头的 ID 用 `--session=ID`。结构损坏仍影响所有会话，找不到会话返回 1 |
 | `--through N` | 只评估前 N 个物理行，含空行。N 取 1 至 100000，超过文件长度则取到 EOF。快照不会宣称验证后续记录 |
 | `--json` | 标准输出只有一份 `turnprobe/v1` 报告。`through` 和事件 `id` 只在有值时出现 |
 | `--codex` | 解析单个 Codex exec 线程，按轮次生成 `thread_id:序号`。只覆盖命令和 MCP 调用 |

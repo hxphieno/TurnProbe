@@ -41,7 +41,7 @@
 按 [events.ts](https://github.com/openai/codex/blob/main/sdk/typescript/src/events.ts) 和 [items.ts](https://github.com/openai/codex/blob/main/sdk/typescript/src/items.ts) 的公开字段手写映射，不依赖 SDK。仅校验投影所需字段，忽略工具正文和用量。使用合成数据对齐字段，尚未使用真实用户日志验证。
 
 - 每个文件一个 `thread.started`，其后可以连续出现多个不重叠的 turn。`turn.started`、`turn.completed`、`turn.failed` 分别投影为 start、finish、fail。新轮次独立计数，不自动解除上轮的未决状态。
-- `command_execution` 与 `mcp_tool_call` 的 `item.started` 要求 `in_progress`，`item.completed` 的 `completed` 或 `failed` 对应 ok 或 error。以 status 为准，不复核 exit_code 或工具返回值。`item.updated` 只接受已跟踪且仍在进行的调用，不计为新调用。
+- `command_execution` 与 `mcp_tool_call` 的 `item.started` 要求 `in_progress`，`item.completed` 的 `completed` 或 `failed` 对应 ok 或 error。命令附带非空 exit_code 时检查其整数格式及与 status 的一致性。MCP 的 completed 不能同时携带非空 error。矛盾结果标为 `contradictory_result`，不关闭待核对 ID。缺少可选状态佐证时只检查 status。在同一轮内，已结束的 ID 也不得改型。调用期间若前后提供的 command、server 或 tool 不一致，报告 `item_identity_changed` 并保留待核对 ID。只在内存比较这些字段，不在报告中输出，不比较业务参数。`item.updated` 只接受已跟踪且仍在进行的调用，不计为新调用。
 - `agent_message`、`reasoning` 与 `todo_list` 不产生事件。遇到未知类型、文件变更、其他工具或异常边界，保守给出诊断。支持范围以测试为准。
 - `seq` 由投影顺序生成，不能检测原始传输的任意缺号，或同时遗漏的一整对开始和结束。可发现孤立结果、重复使用 ID、缺少回执、异常终止。使用 `line` 返回原始输入定位。
 

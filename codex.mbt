@@ -13,6 +13,7 @@ pub fn audit_codex(
     active: false,
     groups: Map([]),
     types: Map([]),
+    running: Map([]),
   }
   let issues = []
   let barrier = scan(input, through, issues, true, fn(obj, line) {
@@ -41,6 +42,7 @@ priv struct CodexStream {
   mut active : Bool
   groups : Map[String, Array[Event]]
   types : Map[String, String]
+  running : Map[String, Map[String, String]]
 }
 
 ///|
@@ -69,6 +71,7 @@ fn CodexStream::consume(
     self.active = true
     self.turn += 1
     self.types.clear()
+    self.running.clear()
   }
   if !self.active {
     return Some("outside_turn")
@@ -101,6 +104,23 @@ fn CodexStream::consume(
         "command_execution" | "mcp_tool_call" => ()
         _ => return Some("unsupported_item")
       }
+      // Match optional identity fields over the lifetime of the invocation.
+      // Neither values nor raw item objects are retained in the report.
+      let identity = self.running.get_or_default(id, Map([]))
+      let fields = if kind == "mcp_tool_call" {
+        ["server", "tool"]
+      } else {
+        ["command"]
+      }
+      for key in fields {
+        if item.get(key) is Some(value) {
+          guard value is String(label) else { return Some("bad_item_identity") }
+          if identity.get(key) is Some(previous) && previous != label {
+            return Some("item_identity_changed")
+          }
+          identity[key] = label
+        }
+      }
       let status = item.get("status")
       match tag {
         "item.started" => {
@@ -108,20 +128,44 @@ fn CodexStream::consume(
             return Some("bad_start_status")
           }
           self.types[id] = kind
+          self.running[id] = identity
           emit("call", Some(id))
         }
         "item.updated" =>
-          if !self.types.contains(id) ||
+          if !self.running.contains(id) ||
             status != Some(Json::string("in_progress")) {
             return Some("bad_update")
           }
         _ => {
+          if kind == "command_execution" &&
+            item.get("exit_code") is Some(code) &&
+            code != Json::null() {
+            guard code is Number(_, repr=Some(raw)) else {
+              return Some("bad_exit_code")
+            }
+            let value = @string.parse_int(raw, radix=10) catch {
+              _ => return Some("bad_exit_code")
+            }
+            if value.to_string() != raw {
+              return Some("bad_exit_code")
+            }
+            if (status == Some(Json::string("completed")) && value != 0) ||
+              (status == Some(Json::string("failed")) && value == 0) {
+              return Some("contradictory_result")
+            }
+          }
+          if kind == "mcp_tool_call" &&
+            status == Some(Json::string("completed")) &&
+            item.get("error") is Some(problem) &&
+            problem != Json::null() {
+            return Some("contradictory_result")
+          }
           match status {
             Some(String("completed")) => emit("ok", Some(id))
             Some(String("failed")) => emit("error", Some(id))
             _ => return Some("bad_end_status")
           }
-          self.types.remove(id)
+          self.running.remove(id)
         }
       }
     }

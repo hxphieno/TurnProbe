@@ -2,6 +2,7 @@
 let help =
   #|TurnProbe 0.1.0 | offline agent call audit
   #|Usage: turnprobe (check|replay) [--session ID] [--through N] [--json] [--codex] FILE
+  #|Use --session=ID for IDs starting with --.
   #|--through N limits the audit to physical lines 1..N (including blank lines).
   #|--codex projects commands and MCP calls in one Codex exec JSON stream.
   #|FILE is UTF-8 JSONL, or - for stdin. Maximum 16 MiB.
@@ -53,6 +54,13 @@ fn options(args : ArrayView[String]) -> Options? {
         !id.has_prefix("--") &&
         !id.is_empty() => {
         session = Some(id)
+        continue more
+      }
+      [raw, .. more] if session is None => {
+        guard raw.strip_prefix("--session=") is Some(id) && !id.is_empty() else {
+          return None
+        }
+        session = Some(id.to_owned())
         continue more
       }
       [] => break
