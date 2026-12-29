@@ -1,0 +1,10 @@
+#!/bin/sh
+# Build incrementally in this checkout, preserve caller-relative paths.
+set -eu
+origin=$PWD
+cd "$(dirname "$0")"
+. ./scripts/env.sh
+moon build --target native --release -q >/dev/null || exit 2
+exe="$PWD/$bin"
+cd "$origin"
+exec "$exe" "$@"
