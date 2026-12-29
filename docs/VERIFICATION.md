@@ -9,7 +9,7 @@
 
 ## 2026-12-29 本机记录
 
-Apple Silicon macOS，MoonBit 编译器 `v1.0.0-rc3+59b6157b9`，CLI `0.1.20261218`。所有测试使用合成数据。未运行远程 Actions。
+Apple Silicon macOS，MoonBit 编译器 `v1.0.0-rc3+59b6157b9`，CLI `0.1.20261218`。所有测试使用合成数据。以下为首次公开前的本机记录。公开后的各平台结果见 [GitHub Actions](https://github.com/hxphieno/TurnProbe/actions/workflows/ci.yml)。
 
 | 检查 | 本机结果 | 证据 |
 | --- | --- | --- |

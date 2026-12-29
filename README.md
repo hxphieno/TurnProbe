@@ -8,9 +8,11 @@ TurnProbe 是纯 MoonBit 的离线 JSONL 审计库和原生 CLI。它按会话�
 
 ## 一分钟复现
 
-在仓库根目录执行。提供 Apple Silicon macOS 和 Linux x86_64 的固定版本安装脚本，已在前者实测。已有兼容 MoonBit 的环境可跳过第一条。工具链和编译产物都放在仓库忽略目录，脚本不会修改 shell 配置。
+安装脚本支持 Apple Silicon macOS 和 Linux x86_64。已有兼容 MoonBit 的环境可跳过 `bootstrap.sh`。工具链和编译产物都放在仓库忽略目录，脚本不会修改 shell 配置。
 
 ```sh
+git clone https://github.com/hxphieno/TurnProbe.git
+cd TurnProbe
 ./scripts/bootstrap.sh
 ./scripts/demo.sh
 ```
@@ -99,9 +101,9 @@ let unresolved = snapshot.sessions[0].pending // 在此示例中为 ["c1"]
 ./scripts/package.sh
 ```
 
-本地打包后可在 `_build/publish/` 找到源码 ZIP。脚本逐个检查包内文件是否和 Git 跟踪的非隐藏项目文件一致，核验执行权限，再用独立模块从 ZIP 导入并测试公开接口。仓库未公开，`moon package` 会提示缺少 repository 字段。
+本地打包后可在 `_build/publish/` 找到源码 ZIP。脚本逐个检查包内文件是否和 Git 跟踪的非隐藏项目文件一致，核验执行权限，再用独立模块从 ZIP 导入并测试公开接口。打包和验包均不会发布到 MoonCakes。
 
-原生程序只依赖 MoonBit 标准库。验证脚本另需 Python 3.9+，无需 pip。`./turnprobe` 增量构建后调用 `_build/native/release/build/cmd/turnprobe/turnprobe.exe`。这是 macOS 原生可执行文件，单独运行不需要 Python。固定工具链为 `moonc v1.0.0-rc3+59b6157b9`、`moon 0.1.20261218`。其他系统可用[官方工具链](https://www.moonbitlang.com/download/)和原生 C 编译器尝试 `moon build --target native --release`，目前仅实测 macOS arm64。
+原生程序只依赖 MoonBit 标准库。验证脚本另需 Python 3.9+，无需 pip。`./turnprobe` 增量构建后调用 `_build/native/release/build/cmd/turnprobe/turnprobe.exe`。这是当前平台的原生可执行文件，单独运行不需要 Python。固定工具链为 `moonc v1.0.0-rc3+59b6157b9`、`moon 0.1.20261218`。其他系统可用[官方工具链](https://www.moonbitlang.com/download/)和原生 C 编译器尝试 `moon build --target native --release`。macOS arm64 已本机实测，Linux x86_64 已通过 [Ubuntu CI](https://github.com/hxphieno/TurnProbe/actions/runs/52549659733)。
 
 输入按批读取，CLI 最多 16 MiB。库最多扫描 100000 行，单行最多 1048576 个 UTF-16 码元。允许开头的一个 BOM、CRLF、空行以及无结尾换行。快照仍会读取并解码完整输入。报告保留会话和调用 ID，不能当成自动匿名化工具。所有示例均为合成记录。
 
@@ -111,4 +113,6 @@ let unresolved = snapshot.sessions[0].pending // 在此示例中为 ["c1"]
 - [五组可复用合成样例](examples/README.md)
 - [项目基线与贡献说明](CHANGELOG.md)
 
-原创实现，采用 [MIT](LICENSE) 许可证。
+## 开发与许可
+
+采用 [MIT](LICENSE) 许可证。Codex 参与需求分析与方案设计，完成主要代码、测试、脚本及文档编写。另有独立 AI 审查和进程级参考模型验证，详见[核验记录](docs/VERIFICATION.md)。首次公开的 15 次提交沿用本地项目署名 TurnProbe contributors。
