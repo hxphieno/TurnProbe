@@ -4,7 +4,7 @@ if [ -x "$PWD/.tools/moon/bin/moon" ]; then
   export PATH="$MOON_HOME/bin:$PATH"
 fi
 if ! command -v moon >/dev/null 2>&1; then
-  echo 'Install MoonBit first. On Apple Silicon use ./scripts/bootstrap-macos.sh' >&2
+  echo 'Install MoonBit first. On Apple Silicon or Linux x86_64 use ./scripts/bootstrap.sh' >&2
   exit 2
 fi
 mkdir -p .tools/tmp

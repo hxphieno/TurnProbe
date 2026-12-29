@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"checkout"}
+{"type":"turn.started","turn_id":"turn-1"}
+{"type":"item.started","item":{"type":"mcp_tool_call","id":"reserve","server":"lab-a","tool":"hold","arguments":{"case":"SYNTHETIC_ONLY"},"status":"in_progress"}}
+{"type":"item.completed","item":{"type":"mcp_tool_call","id":"reserve","server":"lab-b","tool":"hold","status":"completed"}}
+{"type":"turn.completed","turn_id":"turn-1"}

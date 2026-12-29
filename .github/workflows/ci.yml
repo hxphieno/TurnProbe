@@ -3,15 +3,19 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  apple-silicon:
-    runs-on: macos-15
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - name: Install pinned project-local MoonBit
-        run: ./scripts/bootstrap-macos.sh
+        run: ./scripts/bootstrap.sh
       - name: Format, check, test, build and replay golden fixtures
         run: ./scripts/test.sh
       - name: Verify local MoonBit archive against tracked files

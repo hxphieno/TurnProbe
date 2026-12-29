@@ -36,9 +36,9 @@ def check_examples():
     run("check", "-", data=b"\xff", status=2)
     run("check", "-", data=b"x" * (16 * 1024 * 1024 + 1), status=2)
     run("check", "-", status=1)
-    for stem, code in [("disconnect", 1), ("damaged", 1), ("reconciled", 0), ("codex", 1)]:
+    for stem, code in [("disconnect", 1), ("damaged", 1), ("reconciled", 0), ("codex", 1), ("receipt-conflict", 1)]:
         path = EX / (stem + ".jsonl")
-        flags = ["--codex"] if stem == "codex" else []
+        flags = ["--codex"] if stem in ("codex", "receipt-conflict") else []
         output = run("replay", "--json", *flags, path, status=code)
         assert output == (EX / (stem + ".expected.json")).read_bytes(), stem
         assert output == run("replay", *flags, "--json", "-", data=path.read_bytes(), status=code)

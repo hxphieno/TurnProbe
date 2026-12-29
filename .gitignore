@@ -9,6 +9,7 @@ target/
 *.log
 *.jsonl
 !examples/codex.jsonl
+!examples/receipt-conflict.jsonl
 !examples/damaged.jsonl
 !examples/disconnect.jsonl
 !examples/reconciled.jsonl
