@@ -54,6 +54,7 @@ pub struct Session {
 pub struct Report {
   schema : String
   source : String
+  through : Int32?
   clean : Bool
   issues : Array[Finding]
   sessions : Array[Session]
@@ -74,47 +75,18 @@ fn finding(
 pub fn audit(
   input : String,
   session? : String,
+  through? : Int32,
   replay~ : Bool = false,
 ) -> Report {
   let issues = []
   let groups : Map[String, Array[Event]] = Map([])
-  let mut barrier = 2147483647
-  let mut line = 0
-  for row in json_lines(input) {
-    line += 1
-    if line > 100000 {
-      barrier = barrier.min(line)
-      issues.push(finding(line, "line_limit"))
-      break
+  let barrier = scan(input, through, issues, false, fn(obj, line) {
+    guard envelope(obj, line) is Some(ev) else { return Some("bad_envelope") }
+    if session is None || session == Some(ev.session) {
+      groups.get_or_init(ev.session, fn() { [] }).push(ev)
     }
-    if row.length() > 1048576 {
-      barrier = barrier.min(line)
-      issues.push(finding(line, "row_too_long"))
-      break
-    }
-    if row.trim(chars=" \t\r").is_empty() {
-      continue
-    }
-    let obj = parse_row(row)
-    let event = obj.bind(fn(o) { envelope(o, line) })
-    if event is Some(ev) {
-      if session is None || session == Some(ev.session) {
-        groups.get_or_init(ev.session, fn() { [] }).push(ev)
-      }
-    } else {
-      barrier = barrier.min(line)
-      issues.push(
-        finding(
-          line,
-          if obj is None {
-            "bad_json_object"
-          } else {
-            "bad_envelope"
-          },
-        ),
-      )
-    }
-  }
+    None
+  })
   if groups.is_empty() && issues.is_empty() {
     issues.push(
       finding(
@@ -127,7 +99,7 @@ pub fn audit(
       ),
     )
   }
-  summarize(groups, issues, barrier, replay, "turnprobe")
+  summarize(groups, issues, barrier, replay, "turnprobe", through)
 }
 
 ///|
@@ -137,6 +109,7 @@ fn summarize(
   barrier : Int32,
   replay : Bool,
   source : String,
+  through : Int32?,
 ) -> Report {
   let names = groups.keys().to_array()
   names.sort_by(String::lexical_compare)
@@ -149,5 +122,5 @@ fn summarize(
     }
     sessions.push(result)
   }
-  { schema: "turnprobe/v1", source, clean, issues, sessions, }
+  { schema: "turnprobe/v1", source, through, clean, issues, sessions, }
 }

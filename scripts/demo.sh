@@ -16,6 +16,7 @@ example() {
   echo "exit $status"
 }
 example 1 replay --session cart examples/disconnect.jsonl
+example 1 replay --through 5 examples/reconciled.jsonl
 example 0 replay examples/reconciled.jsonl
 example 1 check examples/damaged.jsonl
 example 1 replay --codex --session lab:2 examples/codex.jsonl

@@ -1,7 +1,8 @@
 ///|
 let help =
   #|TurnProbe 0.1.0 | offline agent call audit
-  #|Usage: turnprobe (check|replay) [--session ID] [--json] [--codex] FILE
+  #|Usage: turnprobe (check|replay) [--session ID] [--through N] [--json] [--codex] FILE
+  #|--through N limits the audit to physical lines 1..N (including blank lines).
   #|--codex projects commands and MCP calls in one Codex exec JSON stream.
   #|FILE is UTF-8 JSONL, or - for stdin. Maximum 16 MiB.
   #|check reports totals. replay includes each accepted transition.
@@ -13,6 +14,7 @@ priv struct Options {
   replay : Bool
   codex : Bool
   json : Bool
+  through : Int32?
   session : String?
   path : String
 }
@@ -26,10 +28,19 @@ fn options(args : ArrayView[String]) -> Options? {
     return None
   }
   let mut session = None
+  let mut through = None
   let mut json = false
   let mut codex = false
   for rest = flags {
     match rest {
+      ["--through", raw, .. more] if through is None => {
+        let n = @string.parse_int(raw, radix=10) catch { _ => return None }
+        if n < 1 || n > 100000 || n.to_string() != raw {
+          return None
+        }
+        through = Some(n)
+        continue more
+      }
       ["--codex", .. more] if !codex => {
         codex = true
         continue more
@@ -48,7 +59,7 @@ fn options(args : ArrayView[String]) -> Options? {
       _ => return None
     }
   }
-  Some({ replay: mode == "replay", json, codex, session, path, })
+  Some({ replay: mode == "replay", json, codex, through, session, path, })
 }
 
 ///|
@@ -76,6 +87,9 @@ async fn input(path : String) -> String {
 ///|
 fn render(report : @audit.Report) -> String {
   let rows = []
+  if report.through is Some(n) {
+    rows.push("SNAPSHOT through L\{n} (later records excluded)")
+  }
   for issue in report.issues {
     rows.push("! L\{issue.line} \{issue.code}")
   }
@@ -135,9 +149,19 @@ async fn main {
     }
   }
   let report = if opts.codex {
-    @audit.audit_codex(data, session?=opts.session, replay=opts.replay)
+    @audit.audit_codex(
+      data,
+      session?=opts.session,
+      through?=opts.through,
+      replay=opts.replay,
+    )
   } else {
-    @audit.audit(data, session?=opts.session, replay=opts.replay)
+    @audit.audit(
+      data,
+      session?=opts.session,
+      through?=opts.through,
+      replay=opts.replay,
+    )
   }
   println(
     if opts.json {

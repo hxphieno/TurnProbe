@@ -6,9 +6,9 @@ import {
 }
 
 // Values
-pub fn audit(String, session? : String, replay? : Bool) -> Report
+pub fn audit(String, session? : String, through? : Int32, replay? : Bool) -> Report
 
-pub fn audit_codex(String, session? : String, replay? : Bool) -> Report
+pub fn audit_codex(String, session? : String, through? : Int32, replay? : Bool) -> Report
 
 // Errors
 
@@ -31,6 +31,7 @@ pub struct Gap {
 pub struct Report {
   schema : String
   source : String
+  through : Int32?
   clean : Bool
   issues : Array[Finding]
   sessions : Array[Session]

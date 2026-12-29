@@ -4,6 +4,7 @@
 pub fn audit_codex(
   input : String,
   session? : String,
+  through? : Int32,
   replay~ : Bool = false,
 ) -> Report {
   let stream = CodexStream::{
@@ -14,33 +15,9 @@ pub fn audit_codex(
     types: Map([]),
   }
   let issues = []
-  let mut line = 0
-  let mut barrier = 2147483647
-  for row in json_lines(input) {
-    line += 1
-    if line > 100000 {
-      barrier = barrier.min(line)
-      issues.push(finding(line, "line_limit"))
-      break
-    }
-    if row.length() > 1048576 {
-      barrier = barrier.min(line)
-      issues.push(finding(line, "row_too_long"))
-      break
-    }
-    if row.trim(chars=" \t\r").is_empty() {
-      continue
-    }
-    let issue = match parse_row(row) {
-      Some(obj) => stream.consume(obj, line)
-      None => Some("bad_json_object")
-    }
-    if issue is Some(code) {
-      barrier = line
-      issues.push(finding(line, code))
-      break
-    }
-  }
+  let barrier = scan(input, through, issues, true, fn(obj, line) {
+    stream.consume(obj, line)
+  })
   let selected = match session {
     None => stream.groups
     Some(key) =>
@@ -54,7 +31,7 @@ pub fn audit_codex(
       finding(0, if session is None { "no_turn" } else { "session_not_found" }),
     )
   }
-  summarize(selected, issues, barrier, replay, "codex")
+  summarize(selected, issues, barrier, replay, "codex", through)
 }
 
 ///|

@@ -51,6 +51,14 @@ def check_examples():
     run("check", "--codex", "--session", "lab:1", EX / "codex.jsonl")
     sample = (EX / "reconciled.jsonl").read_bytes()
     run("check", "-", data=b"\xef\xbb\xbf" + sample.strip().replace(b"\n", b"\r\n"))
+    for n in [0, 100001, "01", "1.0"]:
+        run("check", "--through", str(n), "-", status=2)
+    for n in range(1, 9):
+        status = 0 if n == 8 else 1
+        snapshot = json.loads(run("replay", "--through", str(n), "--json", "-", data=sample, status=status))
+        assert snapshot.pop("through") == n
+        head = b"\n".join(sample.splitlines()[:n])
+        assert snapshot == json.loads(run("replay", "--json", "-", data=head, status=status))
     for data, issue in [(b"\n" * 100000 + b"x", "line_limit"), (b"x" * 1048577, "row_too_long")]:
         result = json.loads(run("check", "--json", "-", data=data, status=1))
         assert result["issues"][0]["code"] == issue
