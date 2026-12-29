@@ -45,11 +45,15 @@
 - `agent_message`、`reasoning` 与 `todo_list` 不产生事件。遇到未知类型、文件变更、其他工具或异常边界，保守给出诊断。支持范围以测试为准。
 - `seq` 由投影顺序生成，不能检测原始传输的任意缺号，或同时遗漏的一整对开始和结束。可发现孤立结果、重复使用 ID、缺少回执、异常终止。使用 `line` 返回原始输入定位。
 
+- 如果额外提供外层 `thread_id`，必须与线程开始一致。每轮首次提供的外层 `turn_id` 绑定该轮，同一轮不允许变化，不同轮不能复用。两种扩展 ID 均需符合标识符规范。未给出的上下文无法核验。
+- 命令的开始或更新若已经携带非空 `exit_code`，或进行中的 MCP 调用带有非空 `error`，将阻断投影并报 `premature_result`，不允许后续结果掩盖矛盾。仍不验证业务内容。
+
 ## 常见诊断
 
 `issues` 是全局结构问题，`findings` 是会话内问题。`line=0` 用于没有对应行的情况，`seq=0` 或 `related_line=0` 表示不适用。
 
-- `bad_json_object`、`bad_envelope`、`line_limit`、`row_too_long` 分别检查 JSON 对象及重复键、协议字段、行数、单行长度。
+- `incomplete_json` 常见于半行截断，`duplicate_key` 表示解码后出现重复字段，`nesting_limit` 限制容器深度为 128，忽略带转义的字符串内的括号。`bad_json_object`、`bad_envelope`、`line_limit`、`row_too_long` 分别检查 JSON 对象及重复键、协议字段、行数、单行长度。
 - `missing_start`、`second_start`、`resume_required`、`unexpected_resume`、`after_finish` 提示会话边界错误。
 - `orphan_result`、`second_result`、`reused_id`、`unresolved_calls` 提示调用配对错误。
 - `empty_input`、`no_turn`、`session_not_found` 防止空输入或错误筛选被当作成功。
+- 致命错误退出 2。JSON 模式下标准错误使用 turnprobe/error-v1，包含 code 与 hint。usage、open_failed、read_failed、invalid_utf8、input_too_large、write_failed 分别对应参数、路径、读取、解码、总大小、输出失败。输出或标准错误本身不可写时不保证能收到完整诊断，应始终检查退出码。

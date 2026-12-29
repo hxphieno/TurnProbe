@@ -3,7 +3,7 @@
 ## 从干净源码复现
 
 1. 用 `git archive HEAD` 导出源码，或在全新检出目录运行。不要复制旧的 `_build`。Apple Silicon macOS 需有可用的系统 C 工具链、curl、shasum、tar 和 Python 3.9+。
-2. 运行 `./scripts/bootstrap-macos.sh`。脚本按固定版本从 MoonBit 官方下载，先比对 SHA-256 再解包，在 `.tools/moon` 内构建 native 标准库。校验值来自首次实测的官方归档，用于检测内容变化。已有同名工具链目录时脚本不会覆盖。离线复现可事先放入相同的 `.tools/compiler.tar.gz` 和 `.tools/core.tar.gz`。
+2. 运行 `./scripts/bootstrap.sh`。脚本按固定版本从 MoonBit 官方下载，先比对 SHA-256 再解包，在 `.tools/moon` 内构建 native 标准库。macOS 和 core 校验值来自实测的官方归档，Linux x86_64 校验值取自官方同版本的 `.sha256` 文件，用于检测内容变化。已有同名工具链目录时脚本不会覆盖。离线复现可事先放入相同的 `.tools/compiler.tar.gz` 和 `.tools/core.tar.gz`。
 3. 运行 `./scripts/test.sh`，核对格式、无警告类型检查、MoonBit 测试、release 构建、进程外测试、README 入口和演示。另运行 `./scripts/scale.sh` 验证规模边界。
 4. 当公开接口变动时，检查 `git diff -- '*.mbti'`。示例的 `*.expected.json` 是随仓库审阅的基准，不在测试时自动改写。报告包含真实物理行号，改动样例空行也会导致差异。
 
@@ -14,14 +14,17 @@ Apple Silicon macOS，MoonBit 编译器 `v1.0.0-rc3+59b6157b9`，CLI `0.1.202612
 | 检查 | 本机结果 | 证据 |
 | --- | --- | --- |
 | MoonBit 单元与包外测试 | 15 项通过 | `event_wbtest.mbt`、`replay_test.mbt`、`codex_test.mbt`、`snapshot_test.mbt` |
-| 进程级对照 | 82 次调用通过 | `tests/cli.py` 独立启动原生二进制，检查 stdout、stderr 与退出码 |
+| 进程级对照 | 84 次调用通过 | `tests/cli.py` 独立启动原生二进制，检查 stdout、stderr 与退出码 |
+| 对抗性输入 | 44 次进程检查 | `tests/adversarial.py` 覆盖截断、嵌套、非法 UTF-8、控制字符、错误管道、同名跨会话 ID、错配的线程与轮次 |
 | 独立状态机对照 | 2401 个序列全部一致 | `tests/state_oracle.py` 独立设计的有限参考模型，固定 start 后穷举 7⁴ 个单 ID 事件后缀。单独一次进程调用，核对采信数量、阶段和未决集合 |
 | 并发和恢复 | 240 个交错前缀 | 两个调用的 6 种合法顺序 × 5 个故障位置 × 8 个截断点，以集合差独立推导 pending |
-| 逐条故障注入 | 24 个变体，包含在上述 82 次内 | 对 8 行已恢复日志分别删除、重复、篡改相同序号，验证回退位置 |
+| 逐条故障注入 | 24 个变体，包含在上述 84 次内 | 对 8 行已恢复日志分别删除、重复、篡改相同序号，验证回退位置 |
 | 时间截面 | 8 个截断点 | `--through N` 与只输入前 N 行的报告一致，另外检查未来冲突 |
-| 规模复核 | 100000 行，6066648 字节，49999 次调用全部闭合 | `tests/scale.py` 生成数据并核对统计。一次本机 release 测量约 0.09 秒，含进程启动和管道，不含合成和编译，仅供该输入参考 |
+| 规模复核 | 100000 行，6066648 字节，49999 次调用全部闭合 | `tests/scale.py` 生成数据并核对统计。0.1.1 本机 release 一次测量 0.102 秒，含进程启动和管道，不含合成和编译，仅供该输入参考 |
 
 外部对照曾发现 BOM 导致首行损坏及默认字符串排序与字典序不同，修复和回归见 `6f0e0ff`。另一次独立 AI 审查在 Codex 投影中复现了同一 ID 改型、跨服务器错配和矛盾回执被记作成功的情况，并发现带双连字符的会话无法选择。现有代码保存同轮 ID 类型、只在活跃调用期间比较身份字段、拒绝矛盾结果，并支持 `--session=ID`。测试程序独立于 MoonBit 实现，未经过第三方人工审计。
+
+第二轮独立审查复现了输出管道关闭却返回 0、前置终态证据被覆盖和显式线程混淆。`f311415` 改用可检查结果的异步写入，`b639a47` 在接收结果前校验上下文和事件阶段。测试脚本使用 `python3 -E`，避免外部 `PYTHONOPTIMIZE` 跳过断言。`parse_row` 仅在该函数中使用固定版本可见的 ParseError 变体，局部关闭该类型的未来可见性提示。升级编译器时须核对这些变体及相关诊断，禁止直接打印可能带有原文的解析错误。
 
 ## 离线打包
 
@@ -39,6 +42,6 @@ Apple Silicon macOS，MoonBit 编译器 `v1.0.0-rc3+59b6157b9`，CLI `0.1.202612
 
 ## 来源与 AI 使用
 
-本项目原创实现。未移植第三方代码，未打包外部日志、模型权重或 SDK。依赖 [MoonBit core](https://github.com/moonbitlang/core) 的标准库，许可见其 [Apache-2.0 许可证](https://github.com/moonbitlang/core/blob/main/LICENSE)。Codex 适配仅参考 [OpenAI 公开事件定义](https://github.com/openai/codex/blob/main/sdk/typescript/src/events.ts)和[工具条目定义](https://github.com/openai/codex/blob/main/sdk/typescript/src/items.ts)。上游主分支会变化，本项目兼容范围以协议文档和夹具为准。
+本项目原创实现。未移植第三方代码，未打包外部日志、模型权重或 SDK。依赖 [MoonBit core](https://github.com/moonbitlang/core) 的标准库，许可见其 [Apache-2.0 许可证](https://github.com/moonbitlang/core/blob/main/LICENSE)。Codex 适配参考 [OpenAI Codex（Apache-2.0）](https://github.com/openai/codex/blob/main/LICENSE) 的 [OpenAI 公开事件定义](https://github.com/openai/codex/blob/main/sdk/typescript/src/events.ts)和[工具条目定义](https://github.com/openai/codex/blob/main/sdk/typescript/src/items.ts)。上游主分支会变化，本项目兼容范围以协议文档和夹具为准。
 
 AI 编程助手参与了需求分析、文档检索、接口设计、主要代码与测试生成、故障定位、脚本和说明编写。参赛者需亲自核对实现、许可、外部行为和测试，在认可技术选择后再提交。建议现场解释为什么相同序号的冲突要回退、为什么 fail 不清空 pending，以及为什么没有生产者序号就无法证明没有丢包。

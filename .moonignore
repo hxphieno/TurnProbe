@@ -21,6 +21,7 @@
 /docs/*
 !/docs/*.md
 /examples/*
+!/examples/README.md
 !/examples/codex.jsonl
 !/examples/receipt-conflict.jsonl
 !/examples/damaged.jsonl

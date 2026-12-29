@@ -8,10 +8,10 @@ TurnProbe 是纯 MoonBit 的离线 JSONL 审计库和原生 CLI。它按会话�
 
 ## 一分钟复现
 
-在仓库根目录执行。Apple Silicon macOS 可直接运行下面的脚本。已有兼容 MoonBit 的环境可跳过第一条。工具链和编译产物都放在仓库忽略目录，脚本不会修改 shell 配置。
+在仓库根目录执行。提供 Apple Silicon macOS 和 Linux x86_64 的固定版本安装脚本，已在前者实测。已有兼容 MoonBit 的环境可跳过第一条。工具链和编译产物都放在仓库忽略目录，脚本不会修改 shell 配置。
 
 ```sh
-./scripts/bootstrap-macos.sh
+./scripts/bootstrap.sh
 ./scripts/demo.sh
 ```
 
@@ -53,6 +53,9 @@ turnprobe (check|replay) [--session ID] [--through N] [--json] [--codex] FILE
 # Codex exec 事件子集，第二轮 MCP 调用没有结果，返回 1
 ./turnprobe replay --codex --session lab:2 examples/codex.jsonl
 
+# 错配回执。服务名发生变化，不能关闭同名调用
+./turnprobe replay --codex examples/receipt-conflict.jsonl
+
 # 无需重新执行 Agent。对正确样例逐字节比对
 ./turnprobe replay --json examples/reconciled.jsonl | cmp - examples/reconciled.expected.json
 ```
@@ -66,7 +69,7 @@ turnprobe (check|replay) [--session ID] [--through N] [--json] [--codex] FILE
 | `--codex` | 解析单个 Codex exec 线程，按轮次生成 `thread_id:序号`。只覆盖命令和 MCP 调用 |
 | `FILE` | 路径或 `-`。以连字符开头的文件可使用 `./文件名` |
 
-**退出码**　0 表示所选范围的生命周期完整且无诊断，1 表示需要复核，2 表示用法、读取、UTF-8 或总字节上限错误。已记录的工具失败 `error` 可以正常闭环。需要工具全部成功时，还应检查各会话的 `errors == 0`。重复投递即使去重后可以结束，仍返回 1。
+**退出码**　0 表示所选范围的生命周期完整且无诊断，1 表示需要复核，2 表示用法、读取、写入、UTF-8 或总字节上限错误。`--json` 模式的致命诊断写到标准错误，遇到输出中断时应丢弃残缺的标准输出。已记录的工具失败 `error` 可以正常闭环。需要工具全部成功时，还应检查各会话的 `errors == 0`。重复投递即使去重后可以结束，仍返回 1。
 
 ## 接入自己的客户端
 
@@ -91,6 +94,7 @@ let unresolved = snapshot.sessions[0].pending // 在此示例中为 ["c1"]
 ```sh
 ./scripts/test.sh
 ./scripts/scale.sh
+./scripts/bench.sh
 # 在 Git 检出目录内核对离线源码包，不触发发布
 ./scripts/package.sh
 ```
@@ -103,6 +107,8 @@ let unresolved = snapshot.sessions[0].pending // 在此示例中为 ["c1"]
 
 - [协议、状态机与恢复手册](docs/PROTOCOL.md)
 - [核验方法、设计理由和来源](docs/VERIFICATION.md)
+- [延迟、p95 与峰值内存](docs/BENCHMARKS.md)
+- [五组可复用合成样例](examples/README.md)
 - [项目基线与贡献说明](CHANGELOG.md)
 
 原创实现，采用 [MIT](LICENSE) 许可证。
