@@ -1,0 +1,4 @@
+{"session":"sync","seq":1,"type":"start"}
+{"session":"sync","seq":2,"type":"call","id":"upload"}
+{"session":"sync","seq":2,"type":"call","id":"upload"}
+{"session":"sync","seq":4,"type":"finish"}
