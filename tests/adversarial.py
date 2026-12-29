@@ -110,8 +110,34 @@ def isolation():
     assert probe(b"{\n" + data, 1, "--session", "s2")["sessions"][0]["applied"] == 0
 
 
+def codex_context():
+    head = [dict(type="thread.started", thread_id="A"), dict(type="turn.started", turn_id="one")]
+    end = dict(type="turn.completed", thread_id="A", turn_id="one")
+    for typ, key, value in [("command_execution", "exit_code", 7),
+                            ("mcp_tool_call", "error", {"message": "PRIVATE_FIXTURE"})]:
+        opened = dict(id="x", type=typ, status="in_progress")
+        start = dict(type="item.started", item=opened)
+        done = dict(type="item.completed", item=dict(opened, status="completed"))
+        valid = head + [start, done, end]
+        probe(encode(valid), 0, "--codex")
+        for tag in ["item.started", "item.updated"]:
+            row = dict(type=tag, item=dict(opened, **{key: value}))
+            rows = head + ([start] if tag == "item.updated" else []) + [row, done, end]
+            report = probe(encode(rows), 1, "--codex")
+            assert report["issues"][0]["code"] == "premature_result"
+            assert report["sessions"][0]["pending"] == (["x"] if tag == "item.updated" else [])
+        for field, code in [("thread_id", "thread_mismatch"), ("turn_id", "turn_mismatch")]:
+            rows = head + [start, dict(done, **{field: "B"}), end]
+            report = probe(encode(rows), 1, "--codex")
+            assert report["issues"][0]["code"] == code
+            assert report["sessions"][0]["pending"] == ["x"]
+    report = probe(encode(head + [end, head[1], end]), 1, "--codex")
+    assert report["issues"][0]["code"] == "reused_turn_id"
+
+
 if __name__ == "__main__":
     transport()
     framing()
     isolation()
+    codex_context()
     print("%d independent adversarial process checks passed" % checks)

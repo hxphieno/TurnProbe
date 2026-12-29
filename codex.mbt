@@ -10,6 +10,8 @@ pub fn audit_codex(
   let stream = CodexStream::{
     thread: None,
     turn: 0,
+    explicit_turn: None,
+    turn_ids: Map([]),
     active: false,
     groups: Map([]),
     types: Map([]),
@@ -39,6 +41,8 @@ pub fn audit_codex(
 priv struct CodexStream {
   mut thread : String?
   mut turn : Int32
+  mut explicit_turn : String?
+  turn_ids : Map[String, Bool]
   mut active : Bool
   groups : Map[String, Array[Event]]
   types : Map[String, String]
@@ -64,7 +68,12 @@ fn CodexStream::consume(
     return if self.thread is None { Some("bad_thread") } else { None }
   }
   guard self.thread is Some(thread) else { return Some("missing_thread") }
+  if obj.contains("thread_id") &&
+    identifier(obj.get("thread_id")) != Some(thread) {
+    return Some("thread_mismatch")
+  }
   if tag == "turn.started" {
+    self.explicit_turn = None
     if self.active {
       return Some("overlapping_turns")
     }
@@ -75,6 +84,22 @@ fn CodexStream::consume(
   }
   if !self.active {
     return Some("outside_turn")
+  }
+  if obj.contains("turn_id") {
+    guard identifier(obj.get("turn_id")) is Some(turn_id) else {
+      return Some("bad_turn_id")
+    }
+    if self.explicit_turn is Some(bound) {
+      if bound != turn_id {
+        return Some("turn_mismatch")
+      }
+    } else {
+      if self.turn_ids.contains(turn_id) {
+        return Some("reused_turn_id")
+      }
+      self.turn_ids[turn_id] = true
+      self.explicit_turn = Some(turn_id)
+    }
   }
   let session = thread + ":" + self.turn.to_string()
   let events = self.groups.get_or_init(session, fn() { [] })
@@ -122,6 +147,16 @@ fn CodexStream::consume(
         }
       }
       let status = item.get("status")
+      if tag != "item.completed" {
+        let terminal = if kind == "command_execution" {
+          "exit_code"
+        } else {
+          "error"
+        }
+        if item.get(terminal) is Some(value) && value != Json::null() {
+          return Some("premature_result")
+        }
+      }
       match tag {
         "item.started" => {
           if status != Some(Json::string("in_progress")) {

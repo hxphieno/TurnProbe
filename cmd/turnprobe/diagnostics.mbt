@@ -68,6 +68,10 @@ fn hint(code : String) -> String {
       "Verify status against the command exit code or MCP error."
     "unsupported_item" | "unsupported_event" =>
       "Use the supported Codex subset or export normalized envelopes."
+    "thread_mismatch" | "turn_mismatch" | "bad_turn_id" | "reused_turn_id" =>
+      "Separate captures. Check the thread and explicit turn IDs before pairing calls."
+    "premature_result" =>
+      "An active item already has a terminal exit code or MCP error."
     _ => "Inspect the original thread and turn boundaries and item lifecycle."
   }
 }
