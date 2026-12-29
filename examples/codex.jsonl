@@ -1,0 +1,9 @@
+{"type":"thread.started","thread_id":"lab"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"type":"command_execution","id":"item_1","command":"synthetic-command","aggregated_output":"","status":"in_progress"}}
+{"type":"item.completed","item":{"type":"command_execution","id":"item_1","command":"synthetic-command","aggregated_output":"SYNTHETIC_OUTPUT","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"type":"agent_message","id":"item_2","text":"SYNTHETIC_MESSAGE"}}
+{"type":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":0,"output_tokens":2}}
+{"type":"turn.started"}
+{"type":"item.started","item":{"type":"mcp_tool_call","id":"item_3","server":"lab","tool":"reserve","arguments":{"payload":"SYNTHETIC_ARGUMENT"},"status":"in_progress"}}
+{"type":"turn.failed","error":{"message":"simulated disconnect"}}

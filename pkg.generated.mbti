@@ -1,0 +1,69 @@
+// Generated file, DON'T EDIT IT
+package "turnprobe/turnprobe"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn audit(String, session? : String, replay? : Bool) -> Report
+
+pub fn audit_codex(String, session? : String, replay? : Bool) -> Report
+
+// Errors
+
+// Types and methods
+#derive(@json.ToJson)
+pub struct Finding {
+  line : Int32
+  code : String
+  seq : Int32
+  related_line : Int32
+}
+
+#derive(@json.ToJson)
+pub struct Gap {
+  first : Int32
+  last : Int32
+}
+
+#derive(@json.ToJson)
+pub struct Report {
+  schema : String
+  source : String
+  clean : Bool
+  issues : Array[Finding]
+  sessions : Array[Session]
+}
+
+#derive(@json.ToJson)
+pub struct Session {
+  session : String
+  observed : Int32
+  applied : Int32
+  phase : String
+  action : String
+  calls : Int32
+  succeeded : Int32
+  errors : Int32
+  failures : Int32
+  resumes : Int32
+  duplicates : Int32
+  pending : Array[String]
+  gaps : Array[Gap]
+  findings : Array[Finding]
+  steps : Array[Step]
+}
+
+#derive(@json.ToJson)
+pub struct Step {
+  line : Int32
+  seq : Int32
+  kind : String
+  id : String?
+  outstanding : Int32
+}
+
+// Type aliases
+
+// Traits

@@ -1,7 +1,8 @@
 ///|
 let help =
   #|TurnProbe 0.1.0 | offline agent call audit
-  #|Usage: turnprobe (check|replay) [--session ID] [--json] FILE
+  #|Usage: turnprobe (check|replay) [--session ID] [--json] [--codex] FILE
+  #|--codex projects commands and MCP calls in one Codex exec JSON stream.
   #|FILE is UTF-8 JSONL, or - for stdin. Maximum 16 MiB.
   #|check reports totals. replay includes each accepted transition.
   #|Exit: 0 clean lifecycle, 1 findings or unfinished, 2 usage or I/O.
@@ -10,6 +11,7 @@ let help =
 ///|
 priv struct Options {
   replay : Bool
+  codex : Bool
   json : Bool
   session : String?
   path : String
@@ -25,8 +27,13 @@ fn options(args : ArrayView[String]) -> Options? {
   }
   let mut session = None
   let mut json = false
+  let mut codex = false
   for rest = flags {
     match rest {
+      ["--codex", .. more] if !codex => {
+        codex = true
+        continue more
+      }
       ["--json", .. more] if !json => {
         json = true
         continue more
@@ -41,7 +48,7 @@ fn options(args : ArrayView[String]) -> Options? {
       _ => return None
     }
   }
-  Some({ replay: mode == "replay", json, session, path, })
+  Some({ replay: mode == "replay", json, codex, session, path, })
 }
 
 ///|
@@ -127,7 +134,11 @@ async fn main {
       @env.exit(2)
     }
   }
-  let report = @audit.audit(data, session?=opts.session, replay=opts.replay)
+  let report = if opts.codex {
+    @audit.audit_codex(data, session?=opts.session, replay=opts.replay)
+  } else {
+    @audit.audit(data, session?=opts.session, replay=opts.replay)
+  }
   println(
     if opts.json {
       @json.to_json(report).stringify()
