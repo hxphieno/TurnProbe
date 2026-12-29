@@ -1,0 +1,55 @@
+# 事件协议与排障手册
+
+## 输入契约
+
+一行一个 JSON 对象。拒绝重复键和未声明字段，禁止把命令、凭证、工具参数或返回正文塞进标准信封。`session` 与 `id` 匹配 `[A-Za-z0-9._:-]{1,128}`。`seq` 为 1 至 1000000000 的十进制整数，不接受字符串、小数或科学计数。每会话从 1 起，跨会话可任意交错，物理行号从 1 开始。
+
+| type | 所处阶段 | 是否带 id | 变更 |
+| --- | --- | --- | --- |
+| start | new | 否 | 进入 active |
+| call | active | 是 | 将从未使用过的 ID 放入 pending |
+| ok 或 error | active | 是 | 从 pending 移除对应 ID，累计明确成功或失败 |
+| fail | active | 否 | 进入 failed，所有未决 ID 继续保留 |
+| resume | failed | 否 | 回到 active，未决集合保持不变 |
+| finish | active | 否 | 仅在 pending 为空时进入 finished |
+
+`failed` 阶段只允许 `resume`。已结束的会话不能再接收新序号。并发调用可以任意次序返回。允许恢复后发起其他 ID 的独立操作。工具调用结果为 `error` 不表示其他调用失败。审计器无法证明两个不同 ID 是否指向同一业务意图。
+
+## 收到 REVIEW 后
+
+| action | 操作 |
+| --- | --- |
+| repair_log | 按行号检查源日志和采集端。先处理损坏、缺失、冲突、乱序或协议错误，再用保留原始证据的副本重审 |
+| reconcile | 按 pending 中的 ID 查服务端回执或幂等记录。未知结果不得直接当作失败重试 |
+| await_resume | 已记录会话故障且无未决调用。等待明确恢复事件 |
+| await_events | 会话未结束。核对采集是否完毕 |
+| done | 已采信前缀正常终止。仍须检查 clean 及重复投递告警 |
+
+例如掉线后仍未核对的扣款，不应靠手工补写一个成功事件来消除告警。真实接入应保留原始记录，只有生产者得到可信回执后才导出相应结果。工具无法验证回执真伪、保证外部副作用恰好一次或恢复已丢失的数据。
+
+## 为什么需要两遍
+
+1. 以会话和序号索引首次出现的事件。相同类型、相同 ID 为 `duplicate`，指向首次出现行，重复项不再累计。内容不同为 `conflict`，**从首次出现处撤回**，不能保留已变得可疑的成功结果。
+2. 新序号跳过预期值时记录 `jump`，首次见到较小的序号记为 `late`。升序遍历唯一序号得到闭区间 `gaps`。例如 1、3、2 没有最终缺号，但到达顺序错误，回放止于 1。1、1000000000 只生成一个缺口区间。
+3. 按原始顺序应用无歧义前缀。在首个阻断点或非法转换前停止。未知归属的坏行形成全局屏障，标准格式继续收集后面的序号证据，Codex 投影遇到无法解释的边界立即停止。后续步骤和未采信后缀均不计入调用统计。
+4. 只输出选中会话。会话名和 pending 按 ASCII 字典序排列，步骤按物理行序排列。索引和结果占 O(n) 空间，排序令整体时间上界在常规哈希表假设下为 O(n log n)。
+
+`observed` 是所选范围内可解码的信封数，包含重复和被阻断的后缀。`applied` 是已采信的唯一事件数。恒有 `calls = succeeded + errors + len(pending)`。没有终态时无法从日志推断尾部具体丢了几条。`--through` 的结论仅适用于该物理行前缀，后面的冲突可能推翻早期快照。
+
+## Codex exec 子集
+
+按 [events.ts](https://github.com/openai/codex/blob/main/sdk/typescript/src/events.ts) 和 [items.ts](https://github.com/openai/codex/blob/main/sdk/typescript/src/items.ts) 的公开字段手写映射，不依赖 SDK。仅校验投影所需字段，忽略工具正文和用量。使用合成数据对齐字段，尚未使用真实用户日志验证。
+
+- 每个文件一个 `thread.started`，其后可以连续出现多个不重叠的 turn。`turn.started`、`turn.completed`、`turn.failed` 分别投影为 start、finish、fail。新轮次独立计数，不自动解除上轮的未决状态。
+- `command_execution` 与 `mcp_tool_call` 的 `item.started` 要求 `in_progress`，`item.completed` 的 `completed` 或 `failed` 对应 ok 或 error。以 status 为准，不复核 exit_code 或工具返回值。`item.updated` 只接受已跟踪且仍在进行的调用，不计为新调用。
+- `agent_message`、`reasoning` 与 `todo_list` 不产生事件。遇到未知类型、文件变更、其他工具或异常边界，保守给出诊断。支持范围以测试为准。
+- `seq` 由投影顺序生成，不能检测原始传输的任意缺号，或同时遗漏的一整对开始和结束。可发现孤立结果、重复使用 ID、缺少回执、异常终止。使用 `line` 返回原始输入定位。
+
+## 常见诊断
+
+`issues` 是全局结构问题，`findings` 是会话内问题。`line=0` 用于没有对应行的情况，`seq=0` 或 `related_line=0` 表示不适用。
+
+- `bad_json_object`、`bad_envelope`、`line_limit`、`row_too_long` 分别检查 JSON 对象及重复键、协议字段、行数、单行长度。
+- `missing_start`、`second_start`、`resume_required`、`unexpected_resume`、`after_finish` 提示会话边界错误。
+- `orphan_result`、`second_result`、`reused_id`、`unresolved_calls` 提示调用配对错误。
+- `empty_input`、`no_turn`、`session_not_found` 防止空输入或错误筛选被当作成功。

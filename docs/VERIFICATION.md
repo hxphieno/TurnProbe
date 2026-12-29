@@ -1,0 +1,39 @@
+# 工程核验与技术选择
+
+## 从干净源码复现
+
+1. 用 `git archive HEAD` 导出源码，或在全新检出目录运行。不要复制旧的 `_build`。Apple Silicon macOS 需有可用的系统 C 工具链、curl、shasum、tar 和 Python 3.9+。
+2. 运行 `./scripts/bootstrap-macos.sh`。脚本按固定版本从 MoonBit 官方下载，先比对 SHA-256 再解包，在 `.tools/moon` 内构建 native 标准库。校验值来自首次实测的官方归档，用于检测内容变化。已有同名工具链目录时脚本不会覆盖。离线复现可事先放入相同的 `.tools/compiler.tar.gz` 和 `.tools/core.tar.gz`。
+3. 运行 `./scripts/test.sh`，核对格式、无警告类型检查、MoonBit 测试、release 构建、进程外测试、README 入口和演示。另运行 `./scripts/scale.sh` 验证规模边界。
+4. 当公开接口变动时，检查 `git diff -- '*.mbti'`。示例的 `*.expected.json` 是随仓库审阅的基准，不在测试时自动改写。报告包含真实物理行号，改动样例空行也会导致差异。
+
+## 2026-12-29 本机记录
+
+Apple Silicon macOS，MoonBit 编译器 `v1.0.0-rc3+59b6157b9`，CLI `0.1.20261218`。所有测试使用合成数据。未运行远程 Actions。
+
+| 检查 | 本机结果 | 证据 |
+| --- | --- | --- |
+| MoonBit 单元与包外测试 | 14 项通过 | `event_wbtest.mbt`、`replay_test.mbt`、`codex_test.mbt`、`snapshot_test.mbt` |
+| 进程级对照 | 75 次调用通过 | `tests/cli.py` 独立启动原生二进制，检查 stdout、stderr 与退出码 |
+| 并发和恢复 | 240 个交错前缀 | 两个调用的 6 种合法顺序 × 5 个故障位置 × 8 个截断点，以集合差独立推导 pending |
+| 逐条故障注入 | 24 个变体，包含在上述 75 次内 | 对 8 行已恢复日志分别删除、重复、篡改相同序号，验证回退位置 |
+| 时间截面 | 8 个截断点 | `--through N` 与只输入前 N 行的报告一致，另外检查未来冲突 |
+| 规模复核 | 100000 行，6066648 字节，49999 次调用全部闭合 | `tests/scale.py` 生成数据并核对统计。一次本机 release 测量约 0.09 秒，含进程启动和管道，不含合成和编译，仅供该输入参考 |
+
+外部对照曾发现 BOM 导致首行损坏及默认字符串排序与字典序不同，修复和回归见 `6f0e0ff`。测试程序独立于 MoonBit 实现，未经过第三方人工审计。
+
+## 为什么选这个边界
+
+[RunLedger](https://mooncakes.io/docs/nawei123/runledger) 关注评测请求和 token 用量对账。[moonbitlang/workflow](https://mooncakes.io/docs/moonbitlang/workflow) 提供工作流执行与日志重放能力。[MoonFlowGraph](https://github.com/AlexenderSokolov/moonflowgraph) 面向任务图和来源追踪。TurnProbe 针对客户端故障调查，核心结果是某一时刻仍不确定的调用集合及可追溯的证据。公开检索并不能证明全生态没有相似项目。
+
+- **MoonBit 原生实现。** 解析、两遍重建、Codex 适配、报告和命令行均用 MoonBit。标准库的 JSON 原始数字表示避免先转为 Double 造成的序号误判。使用异步标准库读取普通文件和管道，并在解码前限制字节数。
+- **分离信封与投影。** 标准格式依赖生产者序号。Codex 模式没有可用的传输序号，只能验证生命周期。把两个模式直接混合会产生虚假的缺口保证。
+- **两遍和内存上限。** 单遍输出一旦宣布扣款已确认，后面同序号的冲突会使结论失效。索引后回放可以精确回退。当前面向有界的离线事故片段，不适合无限流。
+- **封闭字段。** 标准信封只接受最少必要证据，便于判定同序号事件是否相等。外部格式只保留投影字段。输出仍含标识符，应在采集前替换敏感 ID。
+- **状态与业务结果分开。** 可验证的失败回执也能闭合调用。传输中断不能闭合调用。脚本只检测日志一致性，业务重试须由应用策略决定。
+
+## 来源与 AI 使用
+
+本项目原创实现。未移植第三方代码，未打包外部日志、模型权重或 SDK。依赖 [MoonBit core](https://github.com/moonbitlang/core) 的标准库，许可见其 [Apache-2.0 许可证](https://github.com/moonbitlang/core/blob/main/LICENSE)。Codex 适配仅参考 [OpenAI 公开事件定义](https://github.com/openai/codex/blob/main/sdk/typescript/src/events.ts)和[工具条目定义](https://github.com/openai/codex/blob/main/sdk/typescript/src/items.ts)。上游主分支会变化，本项目兼容范围以协议文档和夹具为准。
+
+AI 编程助手参与了需求分析、文档检索、接口设计、主要代码与测试生成、故障定位、脚本和说明编写。参赛者需亲自核对实现、许可、外部行为和测试，在认可技术选择后再提交。建议现场解释为什么相同序号的冲突要回退、为什么 fail 不清空 pending，以及为什么没有生产者序号就无法证明没有丢包。

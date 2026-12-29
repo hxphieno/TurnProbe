@@ -1,12 +1,104 @@
 # TurnProbe
 
-MoonBit 离线工具，回答 Agent 客户端掉线后最容易误判的问题 —— 哪些工具调用可能已经生效，却没有收到结果？
+**Agent 客户端掉线了。哪些工具可能已经执行，结果却没有回来？**
 
-设计约束
+TurnProbe 是纯 MoonBit 的离线 JSONL 审计库和原生 CLI。它按会话重建调用状态，给出待核对 ID、缺失区间和原始行号。它不会重新调用工具，也不会联系模型或服务器。
 
-* 输入合成 JSONL，多会话可交错，保留物理行号。按会话检查序号与调用生命周期。
-* 允许多个并发调用，区分明确失败与结果未知。发生缺口时不跨过缺口推断成功。
-* 只重建状态，绝不重新执行命令。报告不收录工具参数、命令正文和输出。
-* 提供机器可核对的报告、退出码和可嵌入的 MoonBit 接口。
+假设客户端并行发出 `charge` 和 `stock`。第 4 行收到库存结果，第 5 行连接断开。此时重试扣款可能造成重复操作。先看当时的证据，再看从服务端核对后的结果。
 
-原创开发，MIT。开发阶段不接入真实服务或日志。
+## 一分钟复现
+
+在仓库根目录执行。Apple Silicon macOS 可直接运行下面的脚本。已有兼容 MoonBit 的环境可跳过第一条。工具链和编译产物都放在仓库忽略目录，脚本不会修改 shell 配置。
+
+```sh
+./scripts/bootstrap-macos.sh
+./scripts/demo.sh
+```
+
+也可以分别运行。首条按设计返回 1，第二条返回 0。
+
+```sh
+./turnprobe replay --through 5 examples/reconciled.jsonl
+./turnprobe replay examples/reconciled.jsonl
+```
+
+```text
+SNAPSHOT through L5 (later records excluded)
+[cart] failed -> reconcile  applied=5/5
+  L1 #1 start  outstanding=0
+  L2 #2 call charge  outstanding=1
+  L3 #3 call stock  outstanding=2
+  L4 #4 ok stock  outstanding=1
+  L5 #5 fail  outstanding=1
+  calls=2 ok=1 errors=0 failures=1 resumes=0 duplicates=0
+  verify externally before retry: charge
+REVIEW
+```
+
+第 6 行的 `resume` 只恢复会话。第 7 行的 `ok` 才确认原调用 `charge`，第 8 行的 `finish` 关闭会话。全程只有两次调用。详见[样例输入](examples/reconciled.jsonl)和[完整报告](examples/reconciled.expected.json)。
+
+## CLI
+
+```text
+turnprobe (check|replay) [--session ID] [--through N] [--json] [--codex] FILE
+```
+
+```sh
+# 交错会话中只检查已结束的 chat
+./turnprobe check --session chat examples/disconnect.jsonl
+
+# 检查标准输入，标出重复投递和缺失序号，返回 1
+./turnprobe check --json - < examples/damaged.jsonl
+
+# Codex exec 事件子集，第二轮 MCP 调用没有结果，返回 1
+./turnprobe replay --codex --session lab:2 examples/codex.jsonl
+
+# 无需重新执行 Agent。对正确样例逐字节比对
+./turnprobe replay --json examples/reconciled.jsonl | cmp - examples/reconciled.expected.json
+```
+
+| 入口或选项 | 行为 |
+| --- | --- |
+| `check` / `replay` | 前者给出统计，后者额外列出已采信的状态变化 |
+| `--session` | 精确匹配一个会话。结构损坏仍影响所有会话，找不到会话返回 1 |
+| `--through N` | 只评估前 N 个物理行，含空行。N 取 1 至 100000，超过文件长度则取到 EOF。快照不会宣称验证后续记录 |
+| `--json` | 标准输出只有一份 `turnprobe/v1` 报告。`through` 和事件 `id` 只在有值时出现 |
+| `--codex` | 解析单个 Codex exec 线程，按轮次生成 `thread_id:序号`。只覆盖命令和 MCP 调用 |
+| `FILE` | 路径或 `-`。以连字符开头的文件可使用 `./文件名` |
+
+**退出码**　0 表示所选范围的生命周期完整且无诊断，1 表示需要复核，2 表示用法、读取、UTF-8 或总字节上限错误。已记录的工具失败 `error` 可以正常闭环。需要工具全部成功时，还应检查各会话的 `errors == 0`。重复投递即使去重后可以结束，仍返回 1。
+
+## 接入自己的客户端
+
+由生产者持久化每个会话单调递增的 `seq`，重送同一事件时沿用原序号。只导出下面的白名单字段，调用 ID 应为脱敏后的稳定别名。序号由采集端事后补齐会掩盖丢包。
+
+```jsonl
+{"session":"demo","seq":1,"type":"start"}
+{"session":"demo","seq":2,"type":"call","id":"c1"}
+{"session":"demo","seq":3,"type":"ok","id":"c1"}
+{"session":"demo","seq":4,"type":"finish"}
+```
+
+应用内可直接调用根包，公开接口见 [pkg.generated.mbti](pkg.generated.mbti)，编译示例见 [replay_test.mbt](replay_test.mbt)。仓库使用本地模块名 `turnprobe/turnprobe`，尚未发布到 MoonCakes。
+
+```moonbit
+let snapshot = @turnprobe.audit(input, session="demo", through=2, replay=true)
+let unresolved = snapshot.sessions[0].pending // 在此示例中为 ["c1"]
+```
+
+## 验证与边界
+
+```sh
+./scripts/test.sh
+./scripts/scale.sh
+```
+
+原生程序只依赖 MoonBit 标准库。验证脚本另需 Python 3.9+，无需 pip。`./turnprobe` 增量构建后调用 `_build/native/release/build/cmd/turnprobe/turnprobe.exe`。这是 macOS 原生可执行文件，单独运行不需要 Python。固定工具链为 `moonc v1.0.0-rc3+59b6157b9`、`moon 0.1.20261218`。其他系统可用[官方工具链](https://www.moonbitlang.com/download/)和原生 C 编译器尝试 `moon build --target native --release`，目前仅实测 macOS arm64。
+
+输入按批读取，CLI 最多 16 MiB。库最多扫描 100000 行，单行最多 1048576 个 UTF-16 码元。允许开头的一个 BOM、CRLF、空行以及无结尾换行。快照仍会读取并解码完整输入。报告保留会话和调用 ID，不能当成自动匿名化工具。所有示例均为合成记录。
+
+- [协议、状态机与恢复手册](docs/PROTOCOL.md)
+- [核验方法、设计理由和来源](docs/VERIFICATION.md)
+- [项目基线与贡献说明](CHANGELOG.md)
+
+原创实现，采用 [MIT](LICENSE) 许可证。
