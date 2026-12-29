@@ -1,0 +1,7 @@
+{"session":"cart","seq":1,"type":"start"}
+{"session":"chat","seq":1,"type":"start"}
+{"session":"cart","seq":2,"type":"call","id":"charge"}
+{"session":"cart","seq":3,"type":"call","id":"stock"}
+{"session":"chat","seq":2,"type":"finish"}
+{"session":"cart","seq":4,"type":"ok","id":"stock"}
+{"session":"cart","seq":5,"type":"fail"}
