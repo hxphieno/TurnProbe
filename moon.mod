@@ -1,4 +1,4 @@
-name = "turnprobe/turnprobe"
+name = "hxphieno/turnprobe"
 
 version = "0.1.1"
 

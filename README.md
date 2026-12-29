@@ -84,7 +84,13 @@ turnprobe (check|replay) [--session ID] [--through N] [--json] [--codex] FILE
 {"session":"demo","seq":4,"type":"finish"}
 ```
 
-应用内可直接调用根包，公开接口见 [pkg.generated.mbti](pkg.generated.mbti)，编译示例见 [replay_test.mbt](replay_test.mbt)。仓库使用本地模块名 `turnprobe/turnprobe`，尚未发布到 MoonCakes。
+应用内可直接调用根包，公开接口见 [pkg.generated.mbti](pkg.generated.mbti)，编译示例见 [replay_test.mbt](replay_test.mbt)。在消费项目根目录执行 `moon add hxphieno/turnprobe@0.1.1`，再将下面的导入加到调用方的 `moon.pkg`。可在 [MoonCakes](https://mooncakes.io/docs/hxphieno/turnprobe) 查询模块信息。
+
+```text
+import {
+  "hxphieno/turnprobe" @turnprobe,
+}
+```
 
 ```moonbit
 let snapshot = @turnprobe.audit(input, session="demo", through=2, replay=true)

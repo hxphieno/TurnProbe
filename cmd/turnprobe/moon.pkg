@@ -1,5 +1,5 @@
 import {
-  "turnprobe/turnprobe" @audit,
+  "hxphieno/turnprobe" @audit,
   "moonbitlang/core/json",
   "moonbitlang/core/string",
   "moonbitlang/core/env",
