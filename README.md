@@ -91,7 +91,11 @@ let unresolved = snapshot.sessions[0].pending // 在此示例中为 ["c1"]
 ```sh
 ./scripts/test.sh
 ./scripts/scale.sh
+# 在 Git 检出目录内核对离线源码包，不触发发布
+./scripts/package.sh
 ```
+
+本地打包后可在 `_build/publish/` 找到源码 ZIP。脚本逐个检查包内文件是否和 Git 跟踪的非隐藏项目文件一致，核验执行权限，再用独立模块从 ZIP 导入并测试公开接口。仓库未公开，`moon package` 会提示缺少 repository 字段。
 
 原生程序只依赖 MoonBit 标准库。验证脚本另需 Python 3.9+，无需 pip。`./turnprobe` 增量构建后调用 `_build/native/release/build/cmd/turnprobe/turnprobe.exe`。这是 macOS 原生可执行文件，单独运行不需要 Python。固定工具链为 `moonc v1.0.0-rc3+59b6157b9`、`moon 0.1.20261218`。其他系统可用[官方工具链](https://www.moonbitlang.com/download/)和原生 C 编译器尝试 `moon build --target native --release`，目前仅实测 macOS arm64。
 

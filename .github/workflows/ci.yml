@@ -14,5 +14,7 @@ jobs:
         run: ./scripts/bootstrap-macos.sh
       - name: Format, check, test, build and replay golden fixtures
         run: ./scripts/test.sh
+      - name: Verify local MoonBit archive against tracked files
+        run: ./scripts/package.sh
       - name: Check generated API
         run: git diff --exit-code -- '*.mbti'

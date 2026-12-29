@@ -23,6 +23,10 @@ Apple Silicon macOS，MoonBit 编译器 `v1.0.0-rc3+59b6157b9`，CLI `0.1.202612
 
 外部对照曾发现 BOM 导致首行损坏及默认字符串排序与字典序不同，修复和回归见 `6f0e0ff`。另一次独立 AI 审查在 Codex 投影中复现了同一 ID 改型、跨服务器错配和矛盾回执被记作成功的情况，并发现带双连字符的会话无法选择。现有代码保存同轮 ID 类型、只在活跃调用期间比较身份字段、拒绝矛盾结果，并支持 `--session=ID`。测试程序独立于 MoonBit 实现，未经过第三方人工审计。
 
+## 离线打包
+
+在 Git 检出目录运行 `./scripts/package.sh`。它使用 `moon package --frozen --list` 生成本地 ZIP，检查文件清单、文件内容与可执行位，并在临时 `moon.work` 内仅引用解压副本。独立消费者核对了第 2 行的未决 ID、原始行号和完整日志的最终判定。测试结束自动清理临时目录。这里没有注册表登录、上传或远程发布验证。
+
 ## 为什么选这个边界
 
 [RunLedger](https://mooncakes.io/docs/nawei123/runledger) 关注评测请求和 token 用量对账。[moonbitlang/workflow](https://mooncakes.io/docs/moonbitlang/workflow) 提供工作流执行与日志重放能力。[MoonFlowGraph](https://github.com/AlexenderSokolov/moonflowgraph) 面向任务图和来源追踪。TurnProbe 针对客户端故障调查，核心结果是某一时刻仍不确定的调用集合及可追溯的证据。公开检索并不能证明全生态没有相似项目。
