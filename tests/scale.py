@@ -18,3 +18,14 @@ session = report["sessions"][0]
 assert report["clean"] and session["calls"] == session["succeeded"] == count
 assert session["applied"] == 100000 and not session["pending"]
 print("100000 rows, %d bytes, %d calls, %.3fs including process and pipe" % (len(data), count, elapsed))
+
+# At the last call (before its receipt), all earlier calls are settled.
+cut = 99998
+review = json.loads(subprocess.check_output(
+    [sys.argv[1], "review", "--session", "bench", "--at", str(cut), "--json", "-"],
+    input=data, timeout=60))
+assert review["clear"] and len(review["changes"]) == 1
+delta = review["changes"][0]
+assert delta["id"] == "job49998" and delta["result_line"] == cut + 1
+assert delta["previous"] == "pending" and delta["current"] == "ok"
+print("100000 rows, 1 late receipt, all earlier completed calls suppressed")

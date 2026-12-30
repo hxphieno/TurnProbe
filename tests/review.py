@@ -100,6 +100,10 @@ assert [(c["previous"], c["result_line"]) for c in retry["changes"]] == [("pendi
 bad = compare(Path("examples/receipt-conflict.jsonl").read_bytes(), "checkout:1", 3, True)
 assert bad["changes"][0]["current"] == "pending"
 assert bad["after"]["issues"][0]["code"] == "item_identity_changed"
+human = subprocess.run([bin, "review", "--session", "cart", "--at", "3", "examples/retry.jsonl"],
+                       capture_output=True, timeout=20)
+assert human.returncode == 1 and not human.stderr and b"CLEAN" not in human.stdout
+assert b"charge2: absent -> ok@L6" in human.stdout and b"CHECKPOINT REVIEW" in human.stdout
 rng = random.Random(121)
 for i in range(40):
     ids = ["z", "a", "q", "aa", "--id"]

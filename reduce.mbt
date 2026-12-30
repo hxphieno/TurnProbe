@@ -52,14 +52,18 @@ fn reduce(
     }
     next = next.max(ev.seq + 1)
   }
-  let numbers = seen.keys().to_array()
-  numbers.sort()
-  let mut previous = 0
-  for n in numbers {
-    if n > previous + 1 {
-      gaps.push({ first: previous + 1, last: n - 1, })
+  // Unique positive integers fill 1..max iff their count equals max.
+  // Out-of-order evidence is still reported above, even if a gap later fills.
+  if seen.length() < next - 1 {
+    let numbers = seen.keys().to_array()
+    numbers.sort()
+    let mut previous = 0
+    for n in numbers {
+      if n > previous + 1 {
+        gaps.push({ first: previous + 1, last: n - 1, })
+      }
+      previous = n
     }
-    previous = n
   }
 
   let steps = []

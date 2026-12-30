@@ -121,7 +121,7 @@ async fn input(path : String) -> String {
 }
 
 ///|
-fn render(report : @audit.Report) -> String {
+fn render(report : @audit.Report, verdict~ : Bool = true) -> String {
   let rows = []
   if report.through is Some(n) {
     rows.push("SNAPSHOT through L\{n} (later records excluded)")
@@ -164,7 +164,9 @@ fn render(report : @audit.Report) -> String {
       )
     }
   }
-  rows.push(if report.clean { "CLEAN" } else { "REVIEW" })
+  if verdict {
+    rows.push(if report.clean { "CLEAN" } else { "REVIEW" })
+  }
   rows.join("\n")
 }
 
@@ -241,7 +243,7 @@ async fn main {
 
 ///|
 fn render_review(r : @audit.Review, at : Int32) -> String {
-  let rows = ["REVIEW L\{at} -> EOF"]
+  let rows = ["CHECKPOINT L\{at} -> EOF"]
   for issue in r.issues {
     rows.push("! \{issue.code} - \{hint(issue.code)}")
   }
@@ -268,8 +270,14 @@ fn render_review(r : @audit.Review, at : Int32) -> String {
     }
     rows.push("  L\{c.call_line} \{c.id}: \{old} -> \{current}")
   }
-  rows.push("EOF lifecycle:")
-  rows.push(render(r.after))
+  rows.push(
+    if r.after.clean {
+      "EOF lifecycle complete"
+    } else {
+      "EOF lifecycle requires review"
+    },
+  )
+  rows.push(render(r.after, verdict=false))
   rows.push(
     if r.clear {
       "CHECKPOINT CLEAR"
