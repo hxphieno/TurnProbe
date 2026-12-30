@@ -114,6 +114,14 @@ fn CodexStream::consume(
   }
   match tag {
     "turn.started" => emit("start", None)
+    // A stream error can precede a retry. Only the turn boundary can
+    // establish turn failure. Never retain the message or infer a receipt.
+    "error" => {
+      guard obj.get("message") is Some(String(_)) else {
+        return Some("bad_thread_error")
+      }
+      emit("thread_error", None)
+    }
     "turn.completed" | "turn.failed" => {
       emit(if tag == "turn.completed" { "finish" } else { "fail" }, None)
       self.active = false
@@ -128,6 +136,20 @@ fn CodexStream::consume(
         return Some("item_type_changed")
       }
       match kind {
+        "error" => {
+          guard tag == "item.completed" &&
+            item.get("message") is Some(String(_)) else {
+            return Some("bad_error_item")
+          }
+          let signal = match item.get("severity") {
+            None => "item_error"
+            Some(String("warning")) => "item_warning"
+            _ => return Some("bad_error_item")
+          }
+          self.types[id] = kind
+          emit(signal, None)
+          return None
+        }
         "agent_message" | "reasoning" | "todo_list" => {
           self.types[id] = kind
           return None

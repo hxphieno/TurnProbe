@@ -168,6 +168,9 @@ fn Machine::apply(self : Machine, ev : Event) -> String? {
       }
       self.phase = "active"
     }
+    // Codex-only observations keep the physical line and pending count.
+    // Standard envelopes cannot inject these internal event kinds.
+    ("thread_error" | "item_error" | "item_warning", None) => ()
     ("call", Some(id)) => {
       if self.calls.contains(id) {
         return Some("reused_id")

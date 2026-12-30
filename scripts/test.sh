@@ -10,6 +10,7 @@ python3 -E tests/cli.py "$bin"
 python3 -E tests/state_oracle.py "$bin"
 python3 -E tests/adversarial.py "$bin"
 python3 -E tests/review.py "$bin"
+python3 -E tests/codex_retry.py "$bin"
 ./turnprobe check --json examples/reconciled.jsonl | python3 -E -c 'import json,sys; assert json.load(sys.stdin)["clean"]'
 (cd examples && ../turnprobe check reconciled.jsonl)
 ./scripts/demo.sh

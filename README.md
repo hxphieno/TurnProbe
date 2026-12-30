@@ -73,6 +73,10 @@ turnprobe review --session ID --at N [--json] [--codex] FILE
 # Codex exec 事件子集，第二轮 MCP 调用没有结果，返回 1
 ./turnprobe replay --codex --session lab:2 examples/codex.jsonl
 
+# 流错误后仍有有效回执。第 4、5 行不能关闭调用，第 6 行才确认结果
+./turnprobe replay --codex examples/codex-retry.jsonl
+./turnprobe review --codex --session retry:1 --at 4 examples/codex-retry.jsonl
+
 # 错配回执。服务名发生变化，不能关闭同名调用
 ./turnprobe replay --codex examples/receipt-conflict.jsonl
 
@@ -87,7 +91,7 @@ turnprobe review --session ID --at N [--json] [--codex] FILE
 | `--session` | 精确匹配一个会话。以 `--` 开头的 ID 用 `--session=ID`。结构损坏仍影响所有会话，找不到会话返回 1 |
 | `--through N` | 只评估前 N 个物理行，含空行。N 取 1 至 100000，超过文件长度则取到 EOF。快照不会宣称验证后续记录 |
 | `--json` | check 和 replay 的标准输出只有一份 `turnprobe/v1` 报告。`through` 和事件 `id` 只在有值时出现 |
-| `--codex` | 解析单个 Codex exec 线程，按轮次生成 `thread_id:序号`。只覆盖命令和 MCP 调用 |
+| `--codex` | 解析单个 Codex exec 线程，按轮次生成 `thread_id:序号`。覆盖命令和 MCP 调用，保留轮内错误与告警的行号，详见[流错误语义](docs/PROTOCOL.md#codex-流错误) |
 | `FILE` | 路径或 `-`。以连字符开头的文件可使用 `./文件名` |
 
 **check 与 replay 退出码**　0 表示所选范围的生命周期完整且无诊断，1 表示需要复核，2 表示用法、读取、写入、UTF-8 或总字节上限错误。`--json` 模式的致命诊断写到标准错误，遇到输出中断时应丢弃残缺的标准输出。已记录的工具失败 `error` 可以正常闭环。需要工具全部成功时，还应检查各会话的 `errors == 0`。重复投递即使去重后可以结束，仍返回 1。
@@ -135,7 +139,7 @@ let unresolved = snapshot.sessions[0].pending // 在此示例中为 ["c1"]
 - [协议、状态机与恢复手册](docs/PROTOCOL.md)
 - [核验方法、设计理由和来源](docs/VERIFICATION.md)
 - [延迟、p95 与峰值内存](docs/BENCHMARKS.md)
-- [六组可复用合成样例](examples/README.md)
+- [七组可复用合成样例](examples/README.md)
 - [项目基线与贡献说明](CHANGELOG.md)
 
 ## 开发与许可

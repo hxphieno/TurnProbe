@@ -63,6 +63,10 @@ fn hint(code : String) -> String {
       "Pair each session failure with one explicit resume."
     "after_finish" | "missing_start" | "second_start" =>
       "Check session start and finish boundaries."
+    "bad_thread_error" =>
+      "Expected a string message on the stream error. Check the original export."
+    "bad_error_item" =>
+      "Expected item.completed with a string message and optional warning severity."
     "bad_item_identity" | "item_identity_changed" | "item_type_changed" =>
       "Check item ID, kind and command or MCP identity."
     "contradictory_result" | "bad_exit_code" =>

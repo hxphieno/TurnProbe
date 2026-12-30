@@ -57,3 +57,20 @@
 - `orphan_result`、`second_result`、`reused_id`、`unresolved_calls` 提示调用配对错误。
 - `empty_input`、`no_turn`、`session_not_found` 防止空输入或错误筛选被当作成功。
 - 致命错误退出 2。JSON 模式下标准错误使用 turnprobe/error-v1，包含 code 与 hint。usage、open_failed、read_failed、invalid_utf8、input_too_large、write_failed 分别对应参数、路径、读取、解码、总大小、输出失败。输出或标准错误本身不可写时不保证能收到完整诊断，应始终检查退出码。
+
+## Codex 流错误
+
+一个运行中的 turn 可能先输出顶层 `error`，随后收到重试结果，也可能最终以 `turn.failed` 结束。用 `replay --codex` 看通知和回执的原始行号。错误消息、命令正文和告警内容均不进入报告。以下行为仅限已开始且未结束的当前轮次。
+
+| 输入 | replay 步骤 | 对调用的影响 |
+| --- | --- | --- |
+| 顶层 `error`，message 为字符串 | `thread_error` | 不推断重试，不改变未决集合 |
+| `item.completed`，item.type 为 `error`，message 为字符串 | severity 为 warning 时记 `item_warning`，省略时记 `item_error` | 记录通知，不当作工具失败 |
+| 命令或 MCP 的有效失败回执 | `error` | 关闭匹配的调用，计入 errors |
+| `turn.failed` | `fail` | 会话转为 failed，保留全部未决调用，计入 failures |
+
+上述三种通知步骤（thread_error、item_warning、item_error）各占一个投影序号，计入 observed 与 applied。接入方匹配 step.kind 时要处理这些新增值。它们没有工具 ID，不影响 calls、errors 和 failures。只要最终有有效回执且生命周期闭合，复核可以通过。如果业务要求流中完全没有告警，请另查 replay 的步骤列表。只读 check 的 clean 不能证明全程无错误消息。
+
+通知后立即断流时会话仍未结束。若缺回执却收到 `turn.completed`，仍报 `unresolved_calls`。未通过线程或轮次检查、通知 ID 与工具 ID 改型、未知 severity、非字符串 message 仍阻断解析。轮次之外的通知保持保守处理。标准信封不能注入这些步骤。
+
+核对依据为 OpenAI Codex 的[事件定义](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/sdk/typescript/src/events.ts#L65-L75)、[错误条目](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/sdk/typescript/src/items.ts#L205-L211)和[JSONL 输出实现](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L612-L656)。样例为独立构造的合成数据，未使用真实会话。

@@ -34,3 +34,4 @@
 !/tests/*.py
 
 !/examples/retry.jsonl
+!/examples/codex-retry.jsonl

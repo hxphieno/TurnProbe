@@ -24,3 +24,5 @@ example 1 replay --codex examples/receipt-conflict.jsonl
 example 0 review --session cart --at 5 examples/reconciled.jsonl
 example 0 check examples/retry.jsonl
 example 1 review --session cart --at 3 examples/retry.jsonl
+example 0 replay --codex examples/codex-retry.jsonl
+example 0 review --codex --session retry:1 --at 4 examples/codex-retry.jsonl

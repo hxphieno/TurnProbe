@@ -73,3 +73,49 @@ test "separate codex turns do not imply recovery" {
   assert_eq(r.sessions[0].pending, ["x"])
   assert_eq(r.sessions[1].action, "done")
 }
+
+///|
+test "a stream error neither settles the call nor ends the turn" {
+  let active = turn +
+    item("started", "in_progress") +
+    "{\"type\":\"error\",\"message\":\"private\"}\n"
+  let completed = active +
+    item("completed", "completed") +
+    "{\"type\":\"turn.completed\"}"
+  let r = @turnprobe.review(completed, session="lab:1", at=4, codex=true)
+  assert_true(r.clear)
+  assert_eq(r.before.sessions[0].pending, ["x"])
+  assert_eq(r.changes[0].result_line, 5)
+  let failed = @turnprobe.audit_codex(
+    active + "{\"type\":\"turn.failed\",\"error\":{\"message\":\"stopped\"}}",
+    replay=true,
+  )
+  assert_false(failed.clean)
+  assert_true(failed.issues.is_empty())
+  let s = failed.sessions[0]
+  assert_eq(s.phase, "failed")
+  assert_eq(s.action, "reconcile")
+  assert_eq(s.failures, 1)
+  assert_eq(s.errors, 0)
+  assert_eq(s.pending, ["x"])
+  assert_eq(s.steps[2].kind, "thread_error")
+  assert_eq(s.steps[2].outstanding, 1)
+}
+
+///|
+test "Codex warning items do not change command or MCP identity" {
+  let notice =
+    #|{"type":"item.completed","item":{"type":"error","id":"note","message":"private","severity":"warning"}}
+  let data = turn +
+    item("started", "in_progress", kind="mcp_tool_call") +
+    notice +
+    "\n" +
+    item("completed", "failed", kind="mcp_tool_call") +
+    "{\"type\":\"turn.completed\"}"
+  let r = @turnprobe.audit_codex(data, replay=true)
+  assert_true(r.clean)
+  assert_eq(r.sessions[0].steps[2].kind, "item_warning")
+  assert_eq(r.sessions[0].steps[2].id, None)
+  assert_eq(r.sessions[0].errors, 1)
+  assert_eq(r.sessions[0].failures, 0)
+}

@@ -9,8 +9,9 @@
 | retry.jsonl | 掉线后新调用与原回执先后到达。review --session cart --at 3 返回 1 | 0 |
 | damaged.jsonl | 重复的第 2 号事件无法替代缺失的第 3 号 | 1 |
 | codex.jsonl | 第一轮已闭合，第二轮 MCP 未收到结果 | 1 |
+| codex-retry.jsonl | 流错误和告警出现后，原命令仍在第 6 行收到了回执 | 0 |
 | receipt-conflict.jsonl | 同名 ID 的回执来自另一服务器，不能据此确认操作成功 | 1 |
 
-在仓库根目录运行 `./scripts/demo.sh`。retry.jsonl 的两个不同判定由 tests/review.py 直接断言。其余每个 `*.expected.json` 是对应 `replay --json` 全量输出的逐字节基准，最后两个样例还须加 `--codex`。`tests/cli.py` 分别从路径和标准输入运行并比对，避免只验证其中一个入口。
+在仓库根目录运行 `./scripts/demo.sh`。retry.jsonl 的两个不同判定由 tests/review.py 直接断言。其余每个 `*.expected.json` 是对应 `replay --json` 全量输出的逐字节基准，末三项需加 `--codex`。codex-retry.jsonl 的步骤、错误分支与脱敏要求见 `tests/codex_retry.py`。`tests/cli.py` 分别从路径和标准输入运行并比对，避免只验证其中一个入口。
 
 如要复现自己的问题，请构造最小合成轨迹。保持序号、相等关系和边界，替换全部 ID，不复制命令、工具参数、用户消息或服务端结果正文。
