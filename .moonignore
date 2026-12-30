@@ -22,6 +22,7 @@
 !/docs/*.md
 /examples/*
 !/examples/README.md
+!/examples/consumer_test.mbt
 !/examples/codex.jsonl
 !/examples/receipt-conflict.jsonl
 !/examples/damaged.jsonl

@@ -7,6 +7,12 @@
 3. 运行 `./scripts/test.sh`，核对格式、无警告类型检查、MoonBit 测试、release 构建、进程外测试、README 入口和演示。另运行 `./scripts/scale.sh` 验证规模边界。
 4. 当公开接口变动时，检查 `git diff -- '*.mbti'`。示例的 `*.expected.json` 是随仓库审阅的基准，不在测试时自动改写。报告包含真实物理行号，改动样例空行也会导致差异。
 
+## 2026-12-31 · 首轮前告警与消费者
+
+本机为 Apple Silicon macOS，沿用固定的 MoonBit 工具链。用[合成输入](PROTOCOL.md#首轮之前的告警)对照 `340e866` 和 `ab7ae7d`。旧版在第 2 行报告 outside_turn 且没有会话。新版仍退出 1，在第 2 行记录 pre_turn_warning，回放第 3 至 6 行，采信第 5 行的成功回执。截断、错误级别、跨线程、额外字段及轮后超时形态的断言见 [codex_retry.py](../tests/codex_retry.py)。未采集用户日志或在线调用模型。
+
+`./scripts/test.sh` 核对 22 项 MoonBit 测试、84 次 CLI 调用、2401 条状态序列、240 个交错前缀、44 项对抗检查、113 组双回放对照及 49 次 Codex 进程检查。使用 `moon info --frozen` 重新生成接口文件，交给 CI 比对差异。另在 Git 检出目录运行 `./scripts/demo.sh --sdk` 核对 11 个命令的退出码、CLI 基准输出与 3 个独立消费测试。此处仅记录本机证据，未复测新候选的远程系统或冷启动下载。
+
 ## 2026-12-30 候选版复核
 
 在独立工作树保留 `68b059a` 的 release 二进制，按[同机对照](BENCHMARKS.md)复测。19 项 MoonBit 测试、原 84 次 CLI 调用、44 项对抗检查、2401 条状态序列、240 个交错前缀通过。新测试另有 113 组跨时点对比。每组由两个独立的旧版 replay 进程生成前缀和全量证据，Python 再独立按 ID 关联，比对新命令的两份摘要、调用行、回执行、判定以及退出码。默认 CI 在同一版上做双回放对照，复测旧版需要显式传入基线二进制。
@@ -34,7 +40,7 @@ Apple Silicon macOS，MoonBit 编译器 `v1.0.0-rc3+59b6157b9`，CLI `0.1.202612
 
 ## 离线打包
 
-在 Git 检出目录运行 `./scripts/package.sh`。它使用 `moon package --frozen --list` 生成本地 ZIP，检查文件清单、文件内容与可执行位，并在临时 `moon.work` 内仅引用解压副本。独立消费者核对了第 2 行的未决 ID、原始行号和完整日志的最终判定。测试结束自动清理临时目录。这里没有注册表登录、上传或远程发布验证。
+在 Git 检出目录运行 `./scripts/package.sh`。它使用 `moon package --frozen --list` 生成本地 ZIP，检查文件清单、文件内容与可执行位，并在临时 `moon.work` 内仅引用解压副本。解压后的 [consumer_test.mbt](../examples/consumer_test.mbt) 原样复制到消费端，用 `moon test --frozen` 核对第 2 行的未决 ID、原始行号、完整日志的最终判定、缺失会话以及首轮前告警。测试结束自动清理临时目录。这里没有注册表登录、上传或远程发布验证。
 
 ## 为什么选这个边界
 
@@ -49,5 +55,7 @@ Apple Silicon macOS，MoonBit 编译器 `v1.0.0-rc3+59b6157b9`，CLI `0.1.202612
 ## 来源与 AI 使用
 
 本项目原创实现。未移植第三方代码，未打包外部日志、模型权重或 SDK。依赖 [MoonBit core](https://github.com/moonbitlang/core) 的标准库，许可见其 [Apache-2.0 许可证](https://github.com/moonbitlang/core/blob/main/LICENSE)。Codex 适配参考 [OpenAI Codex（Apache-2.0）](https://github.com/openai/codex/blob/main/LICENSE) 的 [OpenAI 公开事件定义](https://github.com/openai/codex/blob/main/sdk/typescript/src/events.ts)和[工具条目定义](https://github.com/openai/codex/blob/main/sdk/typescript/src/items.ts)。上游主分支会变化，本项目兼容范围以协议文档和夹具为准。
+
+本仓库与源码 ZIP 的原创代码和合成样例使用 [MIT](../LICENSE)。源码 ZIP 不含工具链、MoonBit core 或预编译二进制。固定版本的 core 包含 Apache-2.0 的 LICENSE 和列明第三方来源的 NOTICE，两份文件在安装后可从 `.tools/moon/lib/core/` 查阅。若另行分发编译产物，需要重新核对实际链接的软件、各自许可和需附带的声明。Codex 公开格式只作兼容性参考，固定引用与合成复现见[协议](PROTOCOL.md#首轮之前的告警)。
 
 AI 编程助手参与了需求分析、文档检索、接口设计、主要代码与测试生成、故障定位、脚本和说明编写。参赛者需亲自核对实现、许可、外部行为和测试，在认可技术选择后再提交。建议现场解释为什么相同序号的冲突要回退、为什么 fail 不清空 pending，以及为什么没有生产者序号就无法证明没有丢包。

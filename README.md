@@ -24,7 +24,17 @@ TurnProbe 是纯 MoonBit 的离线 JSONL 审计库和原生 CLI。它按会话�
 
 [接入 SDK、自动化退出码和迟到冲突处理](docs/REVIEW.md)
 
-## 一分钟复现
+## 一条命令验证 CLI 和 MoonBit SDK
+
+在本候选的 **Git 检出目录**运行。需要 Git、系统 C 工具链、Python 3.9+、curl、tar 和 sha256sum 或 shasum。Apple Silicon macOS 与 Linux x86_64 首次运行会从 MoonBit 官方下载并校验固定的工具链，在本项目的 `.tools/` 下安装。已有本地工具链时复用它。无需注册、模型密钥或真实日志。
+
+```sh
+./scripts/demo.sh --sdk
+```
+
+脚本检查 11 个 CLI 场景的预期退出码，通过 `./turnprobe` 比对基准 JSON，然后本地打包，核对清单及可执行权限。在临时工作区用**另一个 MoonBit 模块**从解压副本导入根包，直接运行[三个消费者测试](examples/consumer_test.mbt)。看到 `Total tests: 3, passed: 3, failed: 0.`、归档检查结果及 SHA256 且脚本退出 0 表示通过。演示中的 6 次 `exit 1` 都是需要核查的合成故障。全程不发布包。
+
+## 只运行 CLI
 
 安装脚本支持 Apple Silicon macOS 和 Linux x86_64。已有兼容 MoonBit 的环境可跳过 `bootstrap.sh`。工具链和编译产物都放在仓库忽略目录，脚本不会修改 shell 配置。
 
@@ -91,7 +101,7 @@ turnprobe review --session ID --at N [--json] [--codex] FILE
 | `--session` | 精确匹配一个会话。以 `--` 开头的 ID 用 `--session=ID`。结构损坏仍影响所有会话，找不到会话返回 1 |
 | `--through N` | 只评估前 N 个物理行，含空行。N 取 1 至 100000，超过文件长度则取到 EOF。快照不会宣称验证后续记录 |
 | `--json` | check 和 replay 的标准输出只有一份 `turnprobe/v1` 报告。`through` 和事件 `id` 只在有值时出现 |
-| `--codex` | 解析单个 Codex exec 线程，按轮次生成 `thread_id:序号`。覆盖命令和 MCP 调用，保留轮内错误与告警的行号，详见[流错误语义](docs/PROTOCOL.md#codex-流错误) |
+| `--codex` | 解析单个 Codex exec 线程，按轮次生成 `thread_id:序号`。覆盖命令和 MCP 调用，保留轮内错误与告警的行号。首轮前明确告警允许继续取证，仍需复核。详见[流错误语义](docs/PROTOCOL.md#codex-流错误) |
 | `FILE` | 路径或 `-`。以连字符开头的文件可使用 `./文件名` |
 
 **check 与 replay 退出码**　0 表示所选范围的生命周期完整且无诊断，1 表示需要复核，2 表示用法、读取、写入、UTF-8 或总字节上限错误。`--json` 模式的致命诊断写到标准错误，遇到输出中断时应丢弃残缺的标准输出。已记录的工具失败 `error` 可以正常闭环。需要工具全部成功时，还应检查各会话的 `errors == 0`。重复投递即使去重后可以结束，仍返回 1。
@@ -117,8 +127,21 @@ import {
 
 ```moonbit
 let snapshot = @turnprobe.audit(input, session="demo", through=2, replay=true)
-let unresolved = snapshot.sessions[0].pending // 在此示例中为 ["c1"]
+let unresolved = match snapshot.sessions {
+  [s] => Some(s.pending) // 示例中为 Some(["c1"])
+  _ => None // 先查 snapshot.issues，不能据此认定没有风险
+}
 ```
+
+### 候选 SDK 的三个入口
+
+| 根包 API | 什么时候用 | 调用方必须检查 |
+| --- | --- | --- |
+| `audit(input, session="demo", through=2, replay=true)` | 标准信封，按物理行截取前缀。省略 session 选择全部，省略 through 取到末尾 | `clean`、全局 `issues` 和每个会话的 `findings`、`pending`。仅 replay=true 时有逐步证据 |
+| `audit_codex(input, session="demo:1")` | 单线程 Codex exec JSONL，同样支持 through 和 replay | 合成序号无法检测传输丢包。即使 phase 为 finished，首轮前告警仍使 clean 为 false |
+| `review(input, session="demo", at=2)` | 核对该行之后的回执与新增调用。Codex 输入再传 `codex=true` | `clear`、`changes`、比较本身及前后两份报告的 issues。详见[复核说明](docs/REVIEW.md) |
+
+三者都接收已解码的完整字符串。SDK 调用方负责限制字节数、验证编码，并把 through 或 at 限在 1 到 100000。CLI 在读取时检查 16 MiB 与 UTF-8，库和 CLI 共用行数、行长及深度检查。找不到会话时列表可以为空。请先检查诊断再访问结果。无论哪个入口，未决项都应向实际执行方核查，报告不授权自动重试。
 
 ## 验证与边界
 
@@ -132,7 +155,7 @@ let unresolved = snapshot.sessions[0].pending // 在此示例中为 ["c1"]
 
 本地打包后可在 `_build/publish/` 找到源码 ZIP。脚本逐个检查包内文件是否和 Git 跟踪的非隐藏项目文件一致，核验执行权限，再用独立模块从 ZIP 导入并测试公开接口。打包和验包均不会发布到 MoonCakes。
 
-原生程序只依赖 MoonBit 标准库。验证脚本另需 Python 3.9+，无需 pip。`./turnprobe` 增量构建后调用 `_build/native/release/build/cmd/turnprobe/turnprobe.exe`。这是当前平台的原生可执行文件，单独运行不需要 Python。固定工具链为 `moonc v1.0.0-rc3+59b6157b9`、`moon 0.1.20261218`。其他系统可用[官方工具链](https://www.moonbitlang.com/download/)和原生 C 编译器尝试 `moon build --target native --release`。候选版在 macOS arm64 本机实测。已发布的 0.1.1 通过了 [Ubuntu 与 macOS CI](https://github.com/hxphieno/TurnProbe/actions/runs/52558183833)，候选版尚未远程验证。
+原生程序只依赖 MoonBit 标准库。验证脚本另需 Python 3.9+，无需 pip。`./turnprobe` 增量构建后调用 `_build/native/release/build/cmd/turnprobe/turnprobe.exe`。这是当前平台的原生可执行文件，单独运行不需要 Python。固定工具链为 `moonc v1.0.0-rc3+59b6157b9`、`moon 0.1.20261218`。其他系统可用[官方工具链](https://www.moonbitlang.com/download/)和原生 C 编译器尝试 `moon build --target native --release`。本次首轮前告警改动仅在 macOS arm64 本机验证。此前 [0.1.1 的 68b059a](https://github.com/hxphieno/TurnProbe/actions/runs/52558183833) 和 [加入 review 的 2b8c47c](https://github.com/hxphieno/TurnProbe/actions/runs/52782289927) 分别通过 Ubuntu 与 macOS CI。请按提交核对[最近运行](https://github.com/hxphieno/TurnProbe/actions)。
 
 输入按批读取，CLI 最多 16 MiB。库最多扫描 100000 行，单行最多 1048576 个 UTF-16 码元。允许开头的一个 BOM、CRLF、空行以及无结尾换行。快照仍会读取并解码完整输入。报告保留会话和调用 ID，不能当成自动匿名化工具。所有示例均为合成记录。
 

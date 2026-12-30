@@ -3,7 +3,9 @@ set -eu
 cd "$(dirname "$0")/.."
 . ./scripts/env.sh
 moon fmt --check
-moon check --target native --deny-warn
+moonfmt examples/consumer_test.mbt | cmp - examples/consumer_test.mbt
+moon check --target native --deny-warn -j 1
+moon info --frozen
 moon test --target native -j 1
 moon build --target native --release -j 1
 python3 -E tests/cli.py "$bin"

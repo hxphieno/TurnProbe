@@ -6,6 +6,9 @@ import re
 import tempfile
 import zipfile
 
+if not __debug__:
+    raise RuntimeError("Assertions must be enabled")
+
 manifest = Path("moon.mod").read_text()
 module = re.search(r'^name\s*=\s*"([^"]+)"', manifest, re.M).group(1)
 version = re.search(r'^version\s*=\s*"([^"]+)"', manifest, re.M).group(1)
@@ -34,25 +37,10 @@ with zipfile.ZipFile(archive) as z:
         (consumer / "moon.mod").write_text(
             f'name = "sample/consumer"\nversion = "0.1.0"\nimport {{ "{module}@{version}" }}\n'
         )
-        (consumer / "moon.pkg").write_text(f'import {{ "{module}" @probe }} for "test"\n')
-        (consumer / "consume_test.mbt").write_text(r'''///|
-test "inspect a drop from another module" {
-  let data =
-    #|{"session":"demo","seq":1,"type":"start"}
-    #|{"session":"demo","seq":2,"type":"call","id":"x"}
-    #|{"session":"demo","seq":3,"type":"ok","id":"x"}
-    #|{"session":"demo","seq":4,"type":"finish"}
-  let partial = @probe.audit(data, through=2, session="demo", replay=true)
-  assert_eq(partial.sessions[0].pending, ["x"])
-  assert_eq(partial.sessions[0].steps[1].line, 2)
-  assert_true(@probe.audit(data).clean)
-  let r = @probe.review(data, session="demo", at=2)
-  assert_true(r.clear)
-  assert_eq(r.changes[0].id, "x")
-  assert_eq(r.changes[0].result_line, 3)
-  assert_false(@probe.review(data, session="demo", at=1).clear)
-}
-''')
-        subprocess.run(["moon", "test", "--deny-warn", "--target", "native", "-j", "1", "consumer"],
+        (consumer / "moon.pkg").write_text(f'import {{ "{module}" @turnprobe }} for "test"\n')
+        # Run the actual user-facing example from the archive in its own module.
+        example = root / "library/examples/consumer_test.mbt"
+        (consumer / example.name).write_bytes(example.read_bytes())
+        subprocess.run(["moon", "test", "--frozen", "--deny-warn", "--target", "native", "-j", "1", "consumer"],
                        check=True, cwd=root, timeout=150)
 print("SHA256", hashlib.sha256(archive.read_bytes()).hexdigest())
