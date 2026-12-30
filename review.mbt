@@ -60,6 +60,29 @@ fn compact(report : Report) -> Report {
 }
 
 ///|
+/// A failed Codex decoder can stop early. Count only physical separators
+/// when it stopped before the requested line. Never parse the suffix.
+fn checkpoint_exists(capture : Capture, input : String, at : Int32) -> Bool {
+  if at < 1 || at > 100000 {
+    return false
+  }
+  if at <= capture.lines {
+    return true
+  }
+  if capture.issues.is_empty() {
+    return false
+  }
+  let mut n = 0
+  for _ in json_lines(input) {
+    n += 1
+    if n == at {
+      return true
+    }
+  }
+  false
+}
+
+///|
 /// Single-session incident comparison. The caller supplies a physical line,
 /// including any blank lines. Both snapshots share one JSON decoding pass.
 pub fn review(
@@ -74,7 +97,7 @@ pub fn review(
     decode_events(input, Some(session), None)
   }
   let issues = []
-  if at < 1 || at > 100000 || (at > capture.lines && capture.issues.is_empty()) {
+  if !checkpoint_exists(capture, input, at) {
     issues.push(finding(0, "bad_checkpoint"))
   }
   let earlier : Map[String, Array[Event]] = Map([])

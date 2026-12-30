@@ -80,6 +80,14 @@ run(bin, ["check", "--at", "1"], b"", fatal=True)
 simple = [event(1, "start"), event(2, "call", "x"), event(3, "ok", "x"), event(4, "finish")]
 r, code = run(bin, ["review", "--session=s", "--at", "5"], encode(simple))
 assert code == 1 and r["issues"][0]["code"] == "bad_checkpoint"
+# A malformed capture cannot hide an invalid checkpoint. Codex stops decoding
+# at the barrier, but a physical line after it can still be present.
+for flags, data in [([], encode(simple + [b"{"])), (["--codex"], b"{\\n{}")]:
+    length = len(data.splitlines())
+    for at in [length, length + 1]:
+        r, code = run(bin, ["review", "--session=s", "--at", str(at), *flags], data)
+        assert code == 1 and r["after"]["issues"]
+        assert [i["code"] for i in r["issues"]] == ["bad_checkpoint"] * (at > length)
 # Explicit independent outcomes, even when the final lifecycle is clean.
 assert compare(encode(simple), "s", 2)["clear"]
 assert not compare(encode(simple), "s", 1)["clear"]
