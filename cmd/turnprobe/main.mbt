@@ -1,7 +1,10 @@
 ///|
 let help =
-  #|TurnProbe 0.1.1 | offline agent call audit
+  #|TurnProbe 0.2.0 | offline agent call audit
   #|Usage: turnprobe (check|replay) [--session ID] [--through N] [--json] [--codex] FILE
+  #|       turnprobe review --session ID --at N [--json] [--codex] FILE
+  #|review compares line N with EOF. New calls, errors on pending calls,
+  #|unresolved work or suspect evidence require review (exit 1).
   #|Use --session=ID for IDs starting with --.
   #|--through N limits the audit to physical lines 1..N (including blank lines).
   #|--codex projects commands and MCP calls in one Codex exec JSON stream.
@@ -16,13 +19,15 @@ priv struct Options {
   codex : Bool
   json : Bool
   through : Int32?
+  checkpoint : Int32?
   session : String?
   path : String
 }
 
 ///|
 fn options(args : ArrayView[String]) -> Options? {
-  guard args is [mode, .. flags, path] && (mode == "check" || mode == "replay") else {
+  guard args is [mode, .. flags, path] &&
+    (mode == "check" || mode == "replay" || mode == "review") else {
     return None
   }
   if path.is_empty() || (path.has_prefix("-") && path != "-") {
@@ -30,16 +35,24 @@ fn options(args : ArrayView[String]) -> Options? {
   }
   let mut session = None
   let mut through = None
+  let mut checkpoint = None
   let mut json = false
   let mut codex = false
   for rest = flags {
     match rest {
-      ["--through", raw, .. more] if through is None => {
+      [flag, raw, .. more] if (
+          flag == "--through" && mode != "review" && through is None
+        ) ||
+        (flag == "--at" && mode == "review" && checkpoint is None) => {
         let n = @string.parse_int(raw, radix=10) catch { _ => return None }
         if n < 1 || n > 100000 || n.to_string() != raw {
           return None
         }
-        through = Some(n)
+        if mode == "review" {
+          checkpoint = Some(n)
+        } else {
+          through = Some(n)
+        }
         continue more
       }
       ["--codex", .. more] if !codex => {
@@ -67,7 +80,18 @@ fn options(args : ArrayView[String]) -> Options? {
       _ => return None
     }
   }
-  Some({ replay: mode == "replay", json, codex, through, session, path, })
+  if mode == "review" && (checkpoint is None || session is None) {
+    return None
+  }
+  Some({
+    checkpoint,
+    replay: mode == "replay",
+    json,
+    codex,
+    through,
+    session,
+    path,
+  })
 }
 
 ///|
@@ -170,25 +194,39 @@ async fn main {
       @env.exit(2)
     }
   }
-  let report = if opts.codex {
-    @audit.audit_codex(
-      data,
-      session?=opts.session,
-      through?=opts.through,
-      replay=opts.replay,
+  let (output, pass) = if opts.checkpoint is Some(at) &&
+    opts.session is Some(session) {
+    let review = @audit.review(data, session~, at~, codex=opts.codex)
+    (
+      if opts.json {
+        @json.to_json(review).stringify()
+      } else {
+        render_review(review, at)
+      },
+      review.clear,
     )
   } else {
-    @audit.audit(
-      data,
-      session?=opts.session,
-      through?=opts.through,
-      replay=opts.replay,
-    )
-  }
-  let output = if opts.json {
-    @json.to_json(report).stringify()
-  } else {
-    render(report)
+    let report = if opts.codex {
+      @audit.audit_codex(
+        data,
+        session?=opts.session,
+        through?=opts.through,
+        replay=opts.replay,
+      )
+    } else {
+      @audit.audit(
+        data,
+        session?=opts.session,
+        through?=opts.through,
+        replay=opts.replay,
+      )
+    }
+    let output = if opts.json {
+      @json.to_json(report).stringify()
+    } else {
+      render(report)
+    }
+    (output, report.clean)
   }
   @stdio.stdout.text.write(output + "\n") catch {
     _ => {
@@ -196,7 +234,48 @@ async fn main {
       @env.exit(2)
     }
   }
-  if !report.clean {
+  if !pass {
     @env.exit(1)
   }
+}
+
+///|
+fn render_review(r : @audit.Review, at : Int32) -> String {
+  let rows = ["REVIEW L\{at} -> EOF"]
+  for issue in r.issues {
+    rows.push("! \{issue.code} - \{hint(issue.code)}")
+  }
+  for issue in r.before.issues {
+    if issue.line == 0 {
+      rows.push("! at L\{at} \{issue.code} - \{hint(issue.code)}")
+    }
+  }
+  for s in r.before.sessions {
+    rows.push(
+      "[\{s.session}] at L\{at}: \{s.phase}  pending=\{s.pending.length()}",
+    )
+  }
+  for c in r.changes {
+    let old = if c.previous_result_line == 0 {
+      c.previous
+    } else {
+      "\{c.previous}@L\{c.previous_result_line}"
+    }
+    let current = if c.result_line == 0 {
+      c.current
+    } else {
+      "\{c.current}@L\{c.result_line}"
+    }
+    rows.push("  L\{c.call_line} \{c.id}: \{old} -> \{current}")
+  }
+  rows.push("EOF lifecycle:")
+  rows.push(render(r.after))
+  rows.push(
+    if r.clear {
+      "CHECKPOINT CLEAR"
+    } else {
+      "CHECKPOINT REVIEW - verify externally, do not retry automatically"
+    },
+  )
+  rows.join("\n")
 }

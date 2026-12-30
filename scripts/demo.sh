@@ -21,3 +21,6 @@ example 0 replay examples/reconciled.jsonl
 example 1 check examples/damaged.jsonl
 example 1 replay --codex --session lab:2 examples/codex.jsonl
 example 1 replay --codex examples/receipt-conflict.jsonl
+example 0 review --session cart --at 5 examples/reconciled.jsonl
+example 0 check examples/retry.jsonl
+example 1 review --session cart --at 3 examples/retry.jsonl

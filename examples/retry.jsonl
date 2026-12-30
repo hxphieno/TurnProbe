@@ -1,0 +1,8 @@
+{"session":"cart","seq":1,"type":"start"}
+{"session":"cart","seq":2,"type":"call","id":"charge"}
+{"session":"cart","seq":3,"type":"fail"}
+{"session":"cart","seq":4,"type":"resume"}
+{"session":"cart","seq":5,"type":"call","id":"charge2"}
+{"session":"cart","seq":6,"type":"ok","id":"charge2"}
+{"session":"cart","seq":7,"type":"ok","id":"charge"}
+{"session":"cart","seq":8,"type":"finish"}

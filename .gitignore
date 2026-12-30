@@ -14,3 +14,5 @@ target/
 !examples/disconnect.jsonl
 !examples/reconciled.jsonl
 __pycache__/
+
+!examples/retry.jsonl

@@ -27,6 +27,7 @@ async fn fatal(code : String, json : Bool) -> Unit {
 ///|
 fn hint(code : String) -> String {
   match code {
+    "bad_checkpoint" => "Select an existing physical line between 1 and 100000."
     "usage" => "Run turnprobe --help. Put all options before the input file."
     "open_failed" => "Check the input file path and read permission."
     "read_failed" => "Check that the input is a readable file or pipe."

@@ -46,6 +46,11 @@ test "inspect a drop from another module" {
   assert_eq(partial.sessions[0].pending, ["x"])
   assert_eq(partial.sessions[0].steps[1].line, 2)
   assert_true(@probe.audit(data).clean)
+  let r = @probe.review(data, session="demo", at=2)
+  assert_true(r.clear)
+  assert_eq(r.changes[0].id, "x")
+  assert_eq(r.changes[0].result_line, 3)
+  assert_false(@probe.review(data, session="demo", at=1).clear)
 }
 ''')
         subprocess.run(["moon", "test", "--deny-warn", "--target", "native", "-j", "1", "consumer"],
