@@ -17,3 +17,30 @@ Apple Silicon macOS，release 编译，使用标准输入重定向读取本机�
 - `wait4` 逐个收集子进程用户与系统 CPU 时间及峰值常驻内存。macOS 按字节、Linux 按 KiB 换算。Python 测试驱动的内存不计入。
 - 仅评估 `check --json`。`replay` 和大量不同会话的报告会保留更多内容。`./scripts/scale.sh` 另行检查十万行管道输入，计时口径不同。
 - 按数据集选择快照边界、异常分布和运行环境后再比较，不对其他工具作性能宣称。
+
+## 2026-12-30 · 候选版同机对照
+
+Apple Silicon macOS 26.7.3，使用同一固定工具链和 release 选项。基线来自 `68b059a`，候选实现来自 `fa99670`。合成文件共 10000 行，前 4899 笔已完成，第 9899 行时尚有 100 笔未决，随后依次收到回执并结束。每个模式预热 1 轮后轮换顺序执行 21 轮，p95 为排序后第 20 个值。
+
+| 任务 | 中位数 ms | p95 ms | 峰值 RSS p95 MiB | stdout 字节 |
+| --- | ---: | ---: | ---: | ---: |
+| 基线 check | 10.971 | 11.828 | 7.359 | 300 |
+| 候选 check | 10.995 | 11.432 | 7.391 | 300 |
+| 基线两次 replay | 32.075 | 33.710 | 14.641 | 1346119 |
+| 候选单次 review | 14.401 | 15.367 | 8.203 | 12903 |
+
+前两行比较原接口，耗时相近。后两行比较取得同一组 100 笔回执证据的工作量，输出粒度有别。基线分别启动前缀与全量回放，耗时相加，峰值取两者较高值，不含额外关联成本。候选程序直接输出变化。核对结果和解析 JSON 的 Python 时间都未计入。不能由此推断通用解析吞吐量或线上延迟。
+
+在包含基线历史的候选 Git 工作树根目录运行以下命令。工具链已安装时可以离线复测。源码包不含 Git 历史，需要另备基线的原生可执行文件。
+
+```sh
+. ./scripts/env.sh
+baseline=$(mktemp -d "$PWD/.tools/tmp/replay.XXXXXX")
+git archive 68b059a | tar -xf - -C "$baseline"
+moon -C "$baseline" build --target native --release -j 1
+moon build --target native --release -j 1
+python3 -E tests/review.py "$bin" "$baseline/$bin"
+nice -n 19 python3 -E tests/compare.py "$baseline/$bin" "$bin"
+```
+
+`tests/compare.py` 以普通文件为输入，`scripts/bench.sh` 以标准输入为入口。两套基准分别比较，原始数据随每次运行输出。

@@ -98,4 +98,3 @@ with tempfile.TemporaryDirectory() as tmp:
                 data[mode].append(result)
     print(json.dumps(dict(platform=platform.platform(), samples=samples, rows=rows, at=at,
                           stats={k: summary(v) for k, v in data.items()}, raw=data), indent=2))
-

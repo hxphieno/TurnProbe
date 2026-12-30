@@ -134,4 +134,3 @@ for i in range(40):
     for at in (rng.randint(1, len(rows)), len(rows)-1):
         compare(b"\xef\xbb\xbf" + encode(rows), "s", at)
 print(checks, "incident comparisons against two independent replay invocations passed")
-
