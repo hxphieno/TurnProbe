@@ -8,7 +8,7 @@ fn scan(
   issues : Array[Finding],
   stop_on_error : Bool,
   consume : (Map[String, Json], Int32) -> String?,
-) -> Int32 {
+) -> (Int32, Int32) {
   let mut barrier = 2147483647
   let mut line = 0
   for row in json_lines(input) {
@@ -20,7 +20,7 @@ fn scan(
       issues.push(
         finding(line, if line > 100000 { "line_limit" } else { "row_too_long" }),
       )
-      return barrier.min(line)
+      return (barrier.min(line), line)
     }
     if row.trim(chars=" \t\r").is_empty() {
       continue
@@ -37,5 +37,13 @@ fn scan(
       }
     }
   }
-  barrier
+  (barrier, line)
+}
+
+///|
+priv struct Capture {
+  groups : Map[String, Array[Event]]
+  issues : Array[Finding]
+  barrier : Int32
+  lines : Int32
 }

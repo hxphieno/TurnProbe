@@ -7,6 +7,17 @@ pub fn audit_codex(
   through? : Int32,
   replay~ : Bool = false,
 ) -> Report {
+  let c = decode_codex(input, session, through)
+  let issues = c.issues
+  let groups = c.groups
+  if groups.is_empty() && issues.is_empty() && session is None {
+    issues.push(finding(0, "no_turn"))
+  }
+  summarize(groups, issues, c.barrier, replay, "codex", through)
+}
+
+///|
+fn decode_codex(input : String, session : String?, through : Int32?) -> Capture {
   let stream = CodexStream::{
     thread: None,
     turn: 0,
@@ -18,7 +29,7 @@ pub fn audit_codex(
     running: Map([]),
   }
   let issues = []
-  let barrier = scan(input, through, issues, true, fn(obj, line) {
+  let (barrier, lines) = scan(input, through, issues, true, fn(obj, line) {
     stream.consume(obj, line)
   })
   let selected = match session {
@@ -29,12 +40,7 @@ pub fn audit_codex(
         None => Map([])
       }
   }
-  if selected.is_empty() && issues.is_empty() {
-    issues.push(
-      finding(0, if session is None { "no_turn" } else { "session_not_found" }),
-    )
-  }
-  summarize(selected, issues, barrier, replay, "codex", through)
+  { groups: selected, issues, barrier, lines, }
 }
 
 ///|

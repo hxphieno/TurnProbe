@@ -10,9 +10,21 @@ pub fn audit(String, session? : String, through? : Int32, replay? : Bool) -> Rep
 
 pub fn audit_codex(String, session? : String, through? : Int32, replay? : Bool) -> Report
 
+pub fn review(String, session~ : String, at~ : Int32, codex? : Bool) -> Review
+
 // Errors
 
 // Types and methods
+#derive(@json.ToJson)
+pub struct CallChange {
+  id : String
+  call_line : Int32
+  previous : String
+  previous_result_line : Int32
+  current : String
+  result_line : Int32
+}
+
 #derive(@json.ToJson)
 pub struct Finding {
   line : Int32
@@ -35,6 +47,16 @@ pub struct Report {
   clean : Bool
   issues : Array[Finding]
   sessions : Array[Session]
+}
+
+#derive(@json.ToJson)
+pub struct Review {
+  schema : String
+  clear : Bool
+  issues : Array[Finding]
+  before : Report
+  after : Report
+  changes : Array[CallChange]
 }
 
 #derive(@json.ToJson)

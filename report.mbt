@@ -78,28 +78,31 @@ pub fn audit(
   through? : Int32,
   replay~ : Bool = false,
 ) -> Report {
+  let c = decode_events(input, session, through)
+  let issues = c.issues
+  let groups = c.groups
+  if groups.is_empty() && issues.is_empty() && session is None {
+    issues.push(finding(0, "empty_input"))
+  }
+  summarize(groups, issues, c.barrier, replay, "turnprobe", through)
+}
+
+///|
+fn decode_events(
+  input : String,
+  session : String?,
+  through : Int32?,
+) -> Capture {
   let issues = []
   let groups : Map[String, Array[Event]] = Map([])
-  let barrier = scan(input, through, issues, false, fn(obj, line) {
+  let (barrier, lines) = scan(input, through, issues, false, fn(obj, line) {
     guard envelope(obj, line) is Some(ev) else { return Some("bad_envelope") }
     if session is None || session == Some(ev.session) {
       groups.get_or_init(ev.session, fn() { [] }).push(ev)
     }
     None
   })
-  if groups.is_empty() && issues.is_empty() {
-    issues.push(
-      finding(
-        0,
-        if session is None {
-          "empty_input"
-        } else {
-          "session_not_found"
-        },
-      ),
-    )
-  }
-  summarize(groups, issues, barrier, replay, "turnprobe", through)
+  { groups, issues, barrier, lines, }
 }
 
 ///|
@@ -111,6 +114,9 @@ fn summarize(
   source : String,
   through : Int32?,
 ) -> Report {
+  if groups.is_empty() && issues.is_empty() {
+    issues.push(finding(0, "session_not_found"))
+  }
   let names = groups.keys().to_array()
   names.sort_by(String::lexical_compare)
   let sessions = []
