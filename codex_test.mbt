@@ -119,3 +119,24 @@ test "Codex warning items do not change command or MCP identity" {
   assert_eq(r.sessions[0].errors, 1)
   assert_eq(r.sessions[0].failures, 0)
 }
+
+///|
+test "before the first turn a warning retains evidence but cannot clear a review" {
+  let data =
+    #|{"type":"thread.started","thread_id":"lab"}
+    #|{"type":"item.completed","item":{"type":"error","id":"item_0","message":"synthetic","severity":"warning"}}
+    #|{"type":"turn.started"}
+    #|{"type":"item.started","item":{"type":"command_execution","id":"task","status":"in_progress"}}
+    #|{"type":"item.completed","item":{"type":"command_execution","id":"task","status":"completed"}}
+    #|{"type":"turn.completed"}
+  let r = @turnprobe.review(data, session="lab:1", at=4, codex=true)
+  assert_false(r.clear)
+  assert_eq(r.before.issues[0].code, "pre_turn_warning")
+  assert_eq(r.before.sessions[0].pending, ["task"])
+  assert_eq(r.changes[0].result_line, 5)
+  assert_false(r.after.clean)
+  assert_eq(r.after.sessions[0].applied, 4)
+  let truncated = @turnprobe.audit_codex(data, through=2)
+  assert_true(truncated.sessions.is_empty())
+  assert_eq(truncated.issues[1].code, "no_turn")
+}

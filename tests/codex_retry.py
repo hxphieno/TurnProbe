@@ -65,4 +65,36 @@ assert inspect(records[:4] + [failed, receipt], 1)["issues"][0]["code"] == "outs
 for kind in ("thread_error", "item_error", "item_warning"):
     fake = dict(session="retry", seq=1, type=kind)
     assert inspect([fake], 1, codex=False)["issues"][0]["code"] == "bad_envelope"
-print(checks, "Codex retry and interruption checks passed")
+# Startup notifications precede all turn-local state. A warning may signal
+# lost events, so evidence survives but must not pass the review gate.
+startup = [thread, notice, start, call, receipt, end]
+r = inspect(startup, 1)
+assert not r["clean"] and [(i["code"], i["line"]) for i in r["issues"]] == [("pre_turn_warning", 2)]
+s, = r["sessions"]
+assert s["session"] == "retry:1" and s["phase"] == "finished"
+assert s["calls"] == s["succeeded"] == 1 and s["applied"] == s["observed"] == 4
+assert [e["line"] for e in s["steps"]] == [3, 4, 5, 6]
+assert b"pre_turn_warning" in inspect(startup, 1, text=True)
+prefix = inspect(startup, 1, "check", "--through", "2")
+assert not prefix["sessions"] and [i["code"] for i in prefix["issues"]] == ["pre_turn_warning", "no_turn"]
+missing = inspect(startup, 1, "check", "--session", "retry:2")
+assert not missing["sessions"] and missing["issues"][-1]["code"] == "session_not_found"
+r = inspect(startup, 1, "review", "--session", "retry:1", "--at", "4")
+assert not r["clear"] and r["before"]["sessions"][0]["pending"] == ["cmd"]
+assert r["before"]["issues"] == r["after"]["issues"] and r["changes"][0]["result_line"] == 5
+scoped = dict(notice, thread_id="retry", item=dict(notice["item"], id="SYNTHETIC_ID"))
+r = inspect([thread, scoped, notice, start, call, failed], 1)
+assert [i["line"] for i in r["issues"]] == [2, 3]
+assert r["sessions"][0]["phase"] == "failed" and r["sessions"][0]["pending"] == ["cmd"]
+assert inspect([notice, *startup], 1)["issues"][0]["code"] == "missing_thread"
+for bad in [info, error, call, dict(notice, turn_id="one"), dict(notice, thread_id="foreign"),
+            dict(notice, type="item.updated"), dict(notice, item=dict(notice["item"], message=1)),
+            dict(notice, item=dict(notice["item"], id="")), dict(notice, item=dict(notice["item"], status="completed")),
+            dict(notice, item=dict(notice["item"], severity="fatal"))]:
+    r = inspect([thread, notice, bad, start, end], 1)
+    assert not r["sessions"] and r["issues"][1]["line"] == 3
+    assert r["issues"][1]["code"] == ("thread_mismatch" if "thread_id" in bad else "outside_turn")
+for boundary in (end, failed):
+    r = inspect([thread, start, boundary, notice, start, end], 1)
+    assert len(r["sessions"]) == 1 and r["issues"][0]["code"] == "outside_turn"
+print(checks, "Codex retry, startup and interruption checks passed")

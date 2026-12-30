@@ -10,7 +10,9 @@ pub fn audit_codex(
   let c = decode_codex(input, session, through)
   let issues = c.issues
   let groups = c.groups
-  if groups.is_empty() && issues.is_empty() && session is None {
+  if groups.is_empty() &&
+    session is None &&
+    issues.all(i => i.code == "pre_turn_warning") {
     issues.push(finding(0, "no_turn"))
   }
   summarize(groups, issues, c.barrier, replay, "codex", through)
@@ -30,7 +32,7 @@ fn decode_codex(input : String, session : String?, through : Int32?) -> Capture 
   }
   let issues = []
   let (barrier, lines) = scan(input, through, issues, true, fn(obj, line) {
-    stream.consume(obj, line)
+    stream.consume(obj, line, issues)
   })
   let selected = match session {
     None => stream.groups
@@ -62,6 +64,7 @@ fn CodexStream::consume(
   self : CodexStream,
   obj : Map[String, Json],
   line : Int32,
+  issues : Array[Finding],
 ) -> String? {
   guard obj.get("type") is Some(String(tag)) else {
     return Some("missing_type")
@@ -89,6 +92,21 @@ fn CodexStream::consume(
     self.running.clear()
   }
   if !self.active {
+    // The embedded server may queue an unscoped warning during startup.
+    // Keep it visible, but never synthesize a turn or a tool receipt.
+    // After a turn this same shape can mark a timeout, so stop as usual.
+    if self.turn == 0 &&
+      tag == "item.completed" &&
+      (obj.length() == 2 || (obj.length() == 3 && obj.contains("thread_id"))) &&
+      obj.get("item") is Some(Object(item)) &&
+      item.length() == 4 &&
+      item.get("type") is Some(String("error")) &&
+      item.get("severity") is Some(String("warning")) &&
+      item.get("message") is Some(String(_)) &&
+      identifier(item.get("id")) is Some(_) {
+      issues.push(finding(line, "pre_turn_warning"))
+      return None
+    }
     return Some("outside_turn")
   }
   if obj.contains("turn_id") {

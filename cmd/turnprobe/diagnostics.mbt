@@ -63,6 +63,10 @@ fn hint(code : String) -> String {
       "Pair each session failure with one explicit resume."
     "after_finish" | "missing_start" | "second_start" =>
       "Check session start and finish boundaries."
+    "pre_turn_warning" =>
+      "Replay continues. Check the original warning for possible lost events."
+    "outside_turn" =>
+      "Check the turn boundaries. Later events cannot safely be assigned."
     "bad_thread_error" =>
       "Expected a string message on the stream error. Check the original export."
     "bad_error_item" =>

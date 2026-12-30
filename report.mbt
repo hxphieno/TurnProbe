@@ -114,7 +114,7 @@ fn summarize(
   source : String,
   through : Int32?,
 ) -> Report {
-  if groups.is_empty() && issues.is_empty() {
+  if groups.is_empty() && issues.all(i => i.code == "pre_turn_warning") {
     issues.push(finding(0, "session_not_found"))
   }
   let names = groups.keys().to_array()

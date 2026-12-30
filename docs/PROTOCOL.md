@@ -50,7 +50,7 @@
 
 ## 常见诊断
 
-`issues` 是全局结构问题，`findings` 是会话内问题。`line=0` 用于没有对应行的情况，`seq=0` 或 `related_line=0` 表示不适用。
+`issues` 是影响所有选中会话的全局诊断，`findings` 是会话内问题。`line=0` 用于没有对应行的情况，`seq=0` 或 `related_line=0` 表示不适用。
 
 - `incomplete_json` 常见于半行截断，`duplicate_key` 表示解码后出现重复字段，`nesting_limit` 限制容器深度为 128，忽略带转义的字符串内的括号。`bad_json_object`、`bad_envelope`、`line_limit`、`row_too_long` 分别检查 JSON 对象及重复键、协议字段、行数、单行长度。
 - `missing_start`、`second_start`、`resume_required`、`unexpected_resume`、`after_finish` 提示会话边界错误。
@@ -71,6 +71,24 @@
 
 上述三种通知步骤（thread_error、item_warning、item_error）各占一个投影序号，计入 observed 与 applied。接入方匹配 step.kind 时要处理这些新增值。它们没有工具 ID，不影响 calls、errors 和 failures。只要最终有有效回执且生命周期闭合，复核可以通过。如果业务要求流中完全没有告警，请另查 replay 的步骤列表。只读 check 的 clean 不能证明全程无错误消息。
 
-通知后立即断流时会话仍未结束。若缺回执却收到 `turn.completed`，仍报 `unresolved_calls`。未通过线程或轮次检查、通知 ID 与工具 ID 改型、未知 severity、非字符串 message 仍阻断解析。轮次之外的通知保持保守处理。标准信封不能注入这些步骤。
+通知后立即断流时会话仍未结束。若缺回执却收到 `turn.completed`，仍报 `unresolved_calls`。未通过线程或轮次检查、通知 ID 与工具 ID 改型、未知 severity、非字符串 message 仍阻断解析。轮次之外仅允许下述首轮前告警继续投影。标准信封不能注入这些步骤。
 
 核对依据为 OpenAI Codex 的[事件定义](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/sdk/typescript/src/events.ts#L65-L75)、[错误条目](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/sdk/typescript/src/items.ts#L205-L211)和[JSONL 输出实现](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L612-L656)。样例为独立构造的合成数据，未使用真实会话。
+
+### 首轮之前的告警
+
+在 `thread.started` 和第一次 `turn.started` 之间，以下合成记录会产生全局诊断 `pre_turn_warning`。仅接受所示字段，顶层还可附带匹配当前线程的 `thread_id`。必须有合法的条目 ID、字符串消息和明确的 warning 级别。带有轮次标识、额外字段、顶层 error 或缺少级别时停止投影。轮次结束后出现同形通知也停止，报 `outside_turn`。
+
+```json
+{"type":"item.completed","item":{"type":"error","id":"item_0","message":"synthetic","severity":"warning"}}
+```
+
+报告只记录诊断码与行号。该行不生成会话、步骤、序号或回执。即使后续轮次闭合，仍有 `clean=false`、`clear=false`，CLI 退出 1。若直到输入末尾都没有轮次，另报 `no_turn`，指定的会话不存在则另报 `session_not_found`。请回到受控环境核对告警原文，event stream lag 可能意味着丢失了事件。不要根据消息关键词推断可重试。
+
+用仓库中已有的合成记录构造这种顺序。输出应含第 2 行诊断、第 4 行调用和第 5 行成功回执。
+
+```sh
+{ sed -n '1p;5p' examples/codex-retry.jsonl; sed -n '2,3p;6,7p' examples/codex-retry.jsonl; } | ./turnprobe replay --codex -
+```
+
+核对的是上游普通 exec JSON 模式允许的顺序。初始化可能[投递启动告警](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/app-server/src/message_processor.rs#L807-L818)。客户端[输出线程开始](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L860-L873)后[提交首轮](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/exec/src/lib.rs#L1528-L1547)，再[消费队列](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/exec/src/lib.rs#L1699-L1710)。[通知筛选](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/exec/src/lib.rs#L2244-L2256)接受全局配置告警。[转换器](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L612-L644)和[上游单元测试](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/exec/src/event_processor_with_jsonl_output_tests.rs#L73-L98)表明告警可在无活跃轮次时产生完成条目并保持 Running。相同外形也可能来自[队列丢事件](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/exec/src/lib.rs#L1851-L1855)或[等待后续轮次超时](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/exec/src/lib.rs#L1694-L1697)。这些依据不保证每次启动都会有告警。
