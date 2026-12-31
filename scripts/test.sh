@@ -16,3 +16,10 @@ python3 -E tests/codex_retry.py "$bin"
 ./turnprobe check --json examples/reconciled.jsonl | python3 -E -c 'import json,sys; assert json.load(sys.stdin)["clean"]'
 (cd examples && ../turnprobe check reconciled.jsonl)
 ./scripts/demo.sh
+# The native CLI remains usable without Node. CI must test both targets.
+if command -v node >/dev/null 2>&1 || [ "${GITHUB_ACTIONS:-}" = true ]; then
+  ./scripts/studio.sh
+  node tests/studio.mjs "$bin"
+else
+  echo "Studio validation skipped. Install Node.js 20+ to compare JS and native." >&2
+fi

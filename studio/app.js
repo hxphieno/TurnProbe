@@ -8,7 +8,7 @@ const workerURL = URL.createObjectURL(new Blob([
   "\nreturn exports;})();\n", $("worker").textContent
 ], {type:"text/javascript"}));
 let worker, desk, index, session, track, lines, at, entries, source, demo;
-let seq = 0, timer, lanePage, eventPage, tab, sessionPage, changePage, comparison;
+let needle, onlyPending, seq = 0, timer, lanePage, eventPage, tab, sessionPage, changePage, comparison;
 const phase = {new:"尚未开始", active:"进行中", failed:"已中断", finished:"已结束"};
 const names = {start:"开始", call:"调用", ok:"成功回执", error:"失败回执", fail:"中断", resume:"恢复",
   finish:"结束", item_warning:"轮内告警", item_error:"错误通知", thread_error:"流错误",
@@ -53,6 +53,7 @@ function clear() {
   worker?.terminate();
   ++seq;
   desk=session=track=entries=comparison=worker=null;
+  needle=""; onlyPending=false;
   $("workspace").hidden=true;
   for (const id of ["sessions","heading","timeline","comparison","evidence","changes"]) $(id).replaceChildren();
   for (const b of document.querySelectorAll("[data-demo]")) b.setAttribute("aria-pressed","false");
@@ -99,15 +100,31 @@ function load(data, name="") {
 function listSessions() {
   const list=desk.report.sessions;
   const offset=sessionPage*8;
-  $("sessions").replaceChildren(el("h2","",source==="Codex exec"?"轮次":"会话",tag(list.length,"count")),
-    ...list.slice(offset,offset+8).map((s,i)=>{
-      const b=btn(s.session,()=>selectSession(offset+i),"session");
-      b.title=s.session; b.setAttribute("aria-pressed",String(index===offset+i));
+  const region=$("sessions");
+  if (!region.childElementCount) {
+    region.append(el("h2","",source==="Codex exec"?"轮次":"会话",tag(list.length,"count")));
+    if (list.length>8) {
+      const search=el("input","search");
+      search.type="search";search.placeholder="筛选会话或轮次";search.ariaLabel=search.placeholder;
+      search.id="findSession";search.autocomplete="off";search.spellcheck=false;
+      search.oninput=()=>{ sessionPage=0;listSessions(); };
+      region.append(search);
+    }
+    const buttons=box("sessionList");buttons.id="sessionList";region.append(buttons);
+  }
+  const query=$("findSession")?.value.trim()||"";
+  const matches=list.map((s,i)=>i).filter(i=>list[i].session.includes(query));
+  $("sessionList").replaceChildren(...matches.slice(offset,offset+8).map(i=>{
+      const s=list[i];
+      const b=btn(s.session,()=>selectSession(i),"session");
+      b.title=s.session; b.setAttribute("aria-pressed",String(index===i));
       b.prepend(tag("",s.action==="done"&&!s.findings.length?"dot green":"dot orange"));
       return b;
-    }),pager(list.length,sessionPage,8,p=>{sessionPage=p;listSessions();}));
+    }),matches.length?"":tag("无匹配会话","small"),pager(matches.length,sessionPage,8,p=>{sessionPage=p;listSessions();}));
 }
 function selectSession(i) {
+  if ($("findSession")) $("findSession").value="";
+  needle=""; onlyPending=false;
   index=i; sessionPage=Math.floor(i/8);
   session=desk.report.sessions[i]; track=desk.tracks[i];
   listSessions();
@@ -118,6 +135,7 @@ function selectSession(i) {
   const counts=box("metrics",...[[session.calls,"调用"],[track.peak,"并发峰值"],[session.pending.length,"最终未决"]]
     .map(([n,t])=>box("",el("strong","",String(n)),tag(t))));
   $("heading").replaceChildren(box("",tag((demo?"合成案例":"本地导入")+"   /   "+source+"   /   "+lines+" 行","eyebrow"),title),counts);
+  at=track.focus;
   renderTimeline();
   changeLine(track.focus, true);
 }
@@ -134,14 +152,31 @@ function renderTimeline() {
   const tl=$("timeline");
   tl.replaceChildren(box("between",el("h3","","调用时间线"),pill("按物理行","blue")),
     box("between scrubrow",tag("检查点","muted"),slider,controls));
+  if (spans.length>5) {
+    const search=el("input","search");
+    search.type="search";search.placeholder="筛选调用 ID";search.ariaLabel=search.placeholder;
+    search.id="findCall";search.spellcheck=false;search.autocomplete="off";
+    search.oninput=()=>{needle=search.value.trim();lanePage=0;renderPlot();};
+    const pending=btn("仅未决 "+session.pending.length,()=>{
+      onlyPending=!onlyPending; lanePage=0;
+      pending.setAttribute("aria-pressed", String(onlyPending)); renderPlot();
+    });
+    pending.id="pendingOnly";pending.setAttribute("aria-pressed","false");
+    tl.append(box("row filter",search,pending));
+  }
+  const graph=box("");graph.id="graph";tl.append(graph);
+  renderPlot();
+}
+function renderPlot() {
+  const spans=track.spans.filter(s=>(!onlyPending || s.outcome==="pending") && s.id.includes(needle));
   const plot=box("plot");
   const ticks=box("axis");
   const pos=n=>lines===1?50:100*(n-1)/(lines-1);
-  const count=Math.min(6,lines);
+  const count=lines<=9 ? lines : 5;
   for (let n=0;n<count;n++) {
     const line=Math.round(1+n*(lines-1)/Math.max(1,count-1));
     const tick=btn("L"+line,()=>changeLine(line,true),"tick");
-    tick.style.left=pos(line)+"%";ticks.append(tick);
+    tick.dataset.line=line;tick.style.left=pos(line)+"%";ticks.append(tick);
   }
   plot.append(box("lane",tag("调用 ID","eyebrow"),ticks,tag("回执","eyebrow")));
   for (const s of spans.slice(lanePage*5,lanePage*5+5)) {
@@ -157,12 +192,14 @@ function renderTimeline() {
     const receipt=s.stop?btn((s.outcome==="ok"?"✓ ":"× ")+"L"+s.stop,()=>changeLine(s.stop,true),"receipt "+s.outcome):pill("未决","amber");
     plot.append(box("lane",label,path,receipt));
   }
-  if (!spans.length) plot.append(box("empty","当前可信前缀中没有调用。"));
-  tl.append(plot,box("between",tag("蓝线为检查点，横条表示调用至回执的区间。","small"),
-    pager(spans.length,lanePage,5,p=>{lanePage=p;renderTimeline();syncLine();})));
+  if (!spans.length) plot.append(box("empty",track.spans.length?"当前筛选没有匹配项。":"当前可信前缀中没有调用。"));
+  $("graph").replaceChildren(plot,box("between",tag("横条为调用至回执，点击行号移动蓝色检查点。","small"),
+    pager(spans.length,lanePage,5,p=>{lanePage=p;renderPlot();})));
+  syncLine();
 }
 function syncLine() {
   $("line").value=$("scrub").value=at;
+  for (const tick of document.querySelectorAll(".tick")) tick.classList.toggle("point",+tick.dataset.line===at);
   for (const m of document.querySelectorAll(".cursor")) m.style.left=(lines===1?50:100*(at-1)/(lines-1))+"%";
 }
 function changeLine(line, locate=false) {
@@ -206,20 +243,24 @@ function showEvidence() {
     pager(rows.length,eventPage,6,p=>{eventPage=p;showEvidence();})));
 }
 function showComparison() {
-  const {review:r,added,withdrawn,overlap}=comparison;
+  const {review:r,overlap}=comparison;
   const before=r.before.sessions[0], after=r.after.sessions[0];
   const snapshot=(s,title)=>box("snapshot",tag(title,"eyebrow"),
     el("strong","",s?(phase[s.phase]||s.phase):"无会话"),
     tag(s?s.pending.length+" 未决 · "+s.succeeded+" 成功":"无可信快照","small"));
   const panel=$("comparison");
-  let note="按诊断与源行核对原始记录。";
-  if (withdrawn) note="后续记录使先前证据失效，请检查冲突行。";
-  else if (overlap) note="旧调用未决时又发起了新调用。请查幂等记录，日志无法证明重复执行。";
-  else if (after?.pending.length) note="仍有未决调用。先核对服务端回执，再决定是否重试。";
-  else if (added) note="检查点之后出现新调用，请确认是否符合预期。";
-  else if (r.clear) note="所选检查点后的复核通过。仍需独立确认业务结果。";
-  else if (after?.errors) note="存在失败回执，请核对对应调用。";
-  else if (after?.phase!=="finished") note="会话未闭合，请核对是否缺少后续事件。";
+  const note={
+    clear:"所选检查点后的复核通过。仍需独立确认业务结果。",
+    withdrawn:"后续记录使先前证据失效，请检查冲突行。",
+    overlap:"旧调用未决时又发起了新调用。请查幂等记录，日志无法证明重复执行。",
+    repair:"只采信无歧义的前缀。请先核对源行诊断和缺失记录。",
+    pending:"仍有未决调用。先核对服务端回执，再决定是否重试。",
+    warning:"首轮前有全局告警。请核查源日志是否丢失事件。",
+    added:"检查点之后出现新调用，请确认是否符合预期。",
+    failed_receipt:"存在失败回执，请核对对应调用。",
+    interrupted:"会话未闭合，请核对是否缺少后续事件。",
+    inspect:"按诊断与源行核对原始记录。"
+  }[comparison.reason];
   const badge=r.clear?"复核通过":overlap?"潜在重复风险":"需要复核";
   panel.replaceChildren(box("between",el("h3","","断流对照"),pill(badge,r.clear?"mint":"amber")),
     box("snapshots",snapshot(before,"检查点 L"+at),tag("→"),snapshot(after,"最终 EOF")),

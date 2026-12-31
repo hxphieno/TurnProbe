@@ -128,10 +128,24 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:62vh;overflow:auto}
   .metrics strong{font-size:17px}
   .panel{padding:14px}
   .lane{grid-template-columns:58px 1fr 54px;gap:12px}
-  .tick:nth-child(2n+3):not(:last-child){display:none}
+  .tick:nth-child(even):not(:last-child){display:none}
   .event{grid-template-columns:43px 1fr 1fr 46px;gap:4px}
   .plot{padding-inline:9px}
   .scrubrow{gap:6px}
   .foot strong:after{content:" · 本地离线"}
   .callid{font-size:11px}
+}
+
+.tick.point{color:white;background:var(--blue);border-radius:5px;padding:3px 5px}
+.search{border:1px solid var(--line);border-radius:7px;padding:6px 9px;width:100%;min-width:0;font-size:13px}
+#findSession{margin-bottom:6px}
+.filter{margin-bottom:10px}.filter button{font-size:12px;white-space:nowrap}
+@media(max-width:935px){
+  .sessionList{display:flex;gap:5px;align-items:center}
+  .sessionList button{white-space:nowrap}
+  #findSession{max-width:180px;min-width:124px;margin:0}
+  .sessionList .pager button{flex-shrink:0}
+}
+@media(min-width:771px) and (max-width:1040px){
+  .tick:nth-child(even):not(:last-child){display:none}
 }

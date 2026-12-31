@@ -46,14 +46,26 @@ for (const name of ["retry", "reconciled", "codex", "codex-retry", "disconnect",
 }
 const compare = (text, line) => run("compare", text, "cart", line, false);
 assert.equal(compare(example("retry"), 3).overlap, true);
+assert.equal(compare(example("retry"), 3).reason, "overlap");
+assert.equal(compare(example("retry"), 1).reason, "added");
+assert.equal(compare(example("reconciled"), 5).reason, "clear");
+assert.equal(run("compare",example("damaged"),"sync",2,false).reason, "repair");
+assert.equal(run("compare",example("codex"),"lab:2",9,true).reason, "pending");
+const sequential = ["start","call","ok","call","ok","finish"].map((type,i) => JSON.stringify({
+  type, session:"cart", seq:i+1, id:i>0&&i<5 ? (i<3?"first":"later") : undefined
+})).join("\n");
+assert.equal(compare(sequential, 2).reason,"added");
+assert.equal(compare(sequential, 2).overlap,false);
 assert.equal(compare(example("retry"), 1).overlap, false);
 assert.equal(compare(example("reconciled"), 5).review.clear, true);
 const late = example("reconciled") + '{"session":"cart","seq":7,"type":"error","id":"charge"}\n';
 assert.equal(compare(late, 7).withdrawn, 1);
+assert.equal(compare(late, 7).reason,"withdrawn");
 verify("review", late, "cart", 7);
 const startup = example("codex-retry").trim().split("\n");
 startup.splice(1, 0, startup.splice(4, 1)[0]);
 assert.equal(verify("replay", startup.join("\n"), "", 0, true).issues[0].code, "pre_turn_warning");
+assert.equal(run("compare",startup.join("\n"),"retry:1",4,true).reason,"warning");
 for (const data of ["", "  \n", "{", "{\"a\":1,\"a\":2}", "[]", "null", "\uFEFF" + example("retry").replaceAll("\n","\r\n"),
   ...["01", "1.00", "1e0", "1.0000000000000001", "1e350", "-0", "1000000001"].map(seq =>
     '{"session":"x","type":"start","seq":' + seq + '}')]) verify("replay", data);

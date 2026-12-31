@@ -65,6 +65,7 @@ priv struct Comparison {
   added : Int32
   withdrawn : Int32
   overlap : Bool
+  reason : String
 }
 
 ///|
@@ -98,10 +99,31 @@ fn compare(review : @probe.Review) -> Comparison {
       last_resolution = last_resolution.max(end)
     }
   }
-  {
-    review,
-    added,
-    withdrawn,
-    overlap: first_new > 0 && last_resolution > first_new,
+  let overlap = first_new > 0 && last_resolution > first_new
+  let reason = if review.clear {
+    "clear"
+  } else if withdrawn > 0 {
+    "withdrawn"
+  } else if overlap {
+    "overlap"
+  } else if review.after.sessions is [after] {
+    if after.action == "repair_log" {
+      "repair"
+    } else if !after.pending.is_empty() {
+      "pending"
+    } else if review.after.issues.any(i => i.code == "pre_turn_warning") {
+      "warning"
+    } else if added > 0 {
+      "added"
+    } else if after.errors > 0 {
+      "failed_receipt"
+    } else if after.phase != "finished" {
+      "interrupted"
+    } else {
+      "inspect"
+    }
+  } else {
+    "inspect"
   }
+  { review, added, withdrawn, overlap, reason, }
 }

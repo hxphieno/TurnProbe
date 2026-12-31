@@ -1,5 +1,6 @@
 """Bundle only tracked program assets, synthetic samples and core notices."""
 import base64
+import hashlib
 import html
 import json
 import os
@@ -19,6 +20,7 @@ parts = {
     "LICENSES": html.escape("\n\n".join(p.read_text(encoding="utf8") for p in
                                      [Path("LICENSE"), core / "LICENSE", core / "NOTICE"])),
 }
+parts["APPHASH"] = base64.b64encode(hashlib.sha256(parts["APP"].encode("utf8")).digest()).decode("ascii")
 page = (ui / "index.html").read_text(encoding="utf8")
 for key, data in parts.items():
     marker = "<!--" + key + "-->"

@@ -46,3 +46,4 @@
 !/studio/app.js
 !/studio/worker.js
 !/scripts/studio.py
+!/tests/studio_browser.mjs
