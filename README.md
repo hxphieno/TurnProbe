@@ -6,6 +6,21 @@ TurnProbe 是纯 MoonBit 的离线 JSONL 审计库和原生 CLI。它按会话�
 
 假设客户端并行发出 `charge` 和 `stock`。第 4 行收到库存结果，第 5 行连接断开。此时重试扣款可能造成重复操作。先看当时的证据，再看从服务端核对后的结果。
 
+## TurnProbe Studio · 本地交互复核
+
+在候选源码根目录运行以下命令。首次安装需要网络，已有项目内固定工具链时可跳过第一行。
+
+```sh
+./scripts/bootstrap.sh
+./scripts/studio.sh
+```
+
+用桌面 Chrome 打开 `_build/studio/TurnProbe.html`。进入「断流后再次调用」，看 L3 当时仍未决的 charge 和 L5 新发起的 charge2。两者最终都返回了成功回执。请查服务端记录确认是否重复扣款。再切换「并行调用与迟到回执」，观察同一 ID 的迟到结果如何解除未决状态。
+
+![TurnProbe Studio 实际合成案例，L3 检查点与两条并行调用](docs/studio.png)
+
+可直接导入已脱敏的标准信封或 Codex exec JSONL。单文件上限 2 MiB、10,000 行。页面在本地 Worker 中调用同一套 MoonBit 引擎，断网可用，无需启动服务器。会话和调用 ID 仍可见。[四个场景、输入限制及浏览器测试](docs/STUDIO.md)
+
 ## 掉线后有没有重复发起调用？
 
 **0.2.0 候选源码**新增 `review`。公开的 [0.1.1](https://mooncakes.io/docs/hxphieno/turnprobe) 支持 `check` 与 `replay`。以下新命令需在候选源码目录运行。
@@ -155,7 +170,7 @@ let unresolved = match snapshot.sessions {
 
 本地打包后可在 `_build/publish/` 找到源码 ZIP。脚本逐个检查包内文件是否和 Git 跟踪的非隐藏项目文件一致，核验执行权限，再用独立模块从 ZIP 导入并测试公开接口。打包和验包均不会发布到 MoonCakes。
 
-原生程序只依赖 MoonBit 标准库。验证脚本另需 Python 3.9+，无需 pip。`./turnprobe` 增量构建后调用 `_build/native/release/build/cmd/turnprobe/turnprobe.exe`。这是当前平台的原生可执行文件，单独运行不需要 Python。固定工具链为 `moonc v1.0.0-rc3+59b6157b9`、`moon 0.1.20261218`。其他系统可用[官方工具链](https://www.moonbitlang.com/download/)和原生 C 编译器尝试 `moon build --target native --release`。本次首轮前告警改动仅在 macOS arm64 本机验证。此前 [0.1.1 的 68b059a](https://github.com/hxphieno/TurnProbe/actions/runs/52558183833) 和 [加入 review 的 2b8c47c](https://github.com/hxphieno/TurnProbe/actions/runs/52782289927) 分别通过 Ubuntu 与 macOS CI。请按提交核对[最近运行](https://github.com/hxphieno/TurnProbe/actions)。
+原生程序只依赖 MoonBit 标准库。验证脚本另需 Python 3.9+，无需 pip。Studio 跨后端测试需要 Node.js 20+，无需 npm 安装。`./turnprobe` 增量构建后调用 `_build/native/release/build/cmd/turnprobe/turnprobe.exe`。这是当前平台的原生可执行文件，单独运行不需要 Python。固定工具链为 `moonc v1.0.0-rc3+59b6157b9`、`moon 0.1.20261218`。其他系统可用[官方工具链](https://www.moonbitlang.com/download/)和原生 C 编译器尝试 `moon build --target native --release`。[首轮前告警改动 9793b84](https://github.com/hxphieno/TurnProbe/actions/runs/52814829481) 已在 Ubuntu 与 macOS arm64 本机验证，远程 macOS 任务未获得 runner。此前 [0.1.1 的 68b059a](https://github.com/hxphieno/TurnProbe/actions/runs/52558183833) 和 [加入 review 的 2b8c47c](https://github.com/hxphieno/TurnProbe/actions/runs/52782289927) 分别通过 Ubuntu 与 macOS CI。请按提交核对[最近运行](https://github.com/hxphieno/TurnProbe/actions)。
 
 输入按批读取，CLI 最多 16 MiB。库最多扫描 100000 行，单行最多 1048576 个 UTF-16 码元。允许开头的一个 BOM、CRLF、空行以及无结尾换行。快照仍会读取并解码完整输入。报告保留会话和调用 ID，不能当成自动匿名化工具。所有示例均为合成记录。
 
