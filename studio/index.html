@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>TurnProbe Studio · 离线事件复核</title>
+<style><!--STYLE--></style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#2152dc"/><path d="M6 11h20M12 11v12m8-12v7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><circle cx="20" cy="22" r="3" fill="#7ff6cd"/></svg><b>TurnProbe</b><span>Studio</span></div>
+  <div class="row"><span class="private">本地离线</span><button id="reset">清空</button><button id="open" class="primary">＋ 导入 JSONL</button></div>
+</header>
+<div class="layout">
+<aside>
+  <h2>合成案例</h2>
+  <nav id="samples" aria-label="演示案例">
+    <button data-demo="retry"><i>01</i>断流后再次调用</button>
+    <button data-demo="reconciled"><i>02</i>并行调用与迟到回执</button>
+    <button data-demo="codex"><i>03</i>Codex 多轮中断</button>
+    <button data-demo="damaged"><i>04</i>重复投递与缺号</button>
+  </nav>
+  <div id="sessions"></div>
+  <div class="foot"><strong>MoonBit · JS</strong><p>仅复核日志，不执行工具。报告保留会话和调用 ID，导入前请先脱敏。</p>
+  <button id="licenses" class="link">开源许可与声明 ↗</button></div>
+</aside>
+<main>
+  <div id="status" role="status" aria-live="polite"></div>
+  <div id="workspace" hidden>
+    <div id="heading"></div>
+    <div class="grid">
+      <section class="panel wide" id="timeline"></section>
+      <section class="panel" id="comparison" aria-live="polite"></section>
+      <section class="panel wide" id="evidence"></section>
+      <section class="panel" id="changes"></section>
+    </div>
+  </div>
+</main>
+</div>
+<dialog id="importer">
+  <div class="between"><h3>导入本地日志</h3><button data-close aria-label="关闭">×</button></div>
+  <p>单份 UTF-8 文件或粘贴文本。上限 2 MiB、10,000 行。请使用已脱敏的 ID。</p>
+  <label>输入格式<select id="format"><option value="standard">TurnProbe · 标准信封</option><option value="codex">Codex exec --json · 单线程</option></select></label>
+  <label class="drop">选择 JSONL 文件<input id="file" type="file" accept=".jsonl,.ndjson,.txt,application/x-ndjson"></label>
+  <label>或粘贴 JSONL<textarea id="paste" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="每行一个 JSON 对象"></textarea></label>
+  <div class="row end"><button data-close>取消</button><button id="load" class="primary">开始复核</button></div>
+</dialog>
+<dialog id="legal"><div class="between"><h3>TurnProbe · MIT / MoonBit core</h3><button data-close>关闭</button></div><pre><!--LICENSES--></pre></dialog>
+<script id="engine" type="application/octet-stream"><!--BUNDLE--></script>
+<script id="fixtures" type="application/json"><!--SAMPLES--></script>
+<script id="worker" type="text/plain"><!--WORKER--></script>
+<script><!--APP--></script>
+</body></html>

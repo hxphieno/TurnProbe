@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
 const bundle = readFileSync("_build/js/release/build/studio/studio.js");
-const { dispatch } = await import("data:text/javascript;base64," + bundle.toString("base64"));
+const wrapper = Buffer.concat([Buffer.from("const exports={};\n"),bundle,Buffer.from("\nexport default exports;")]);
+const { default: {dispatch} } = await import("data:text/javascript;base64," + wrapper.toString("base64"));
 const example = name => readFileSync("examples/" + name + ".jsonl", "utf8");
 const run = (...args) => JSON.parse(dispatch(...args));
 let checks = 0;

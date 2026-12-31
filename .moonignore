@@ -41,3 +41,8 @@
 !/studio/*.mbt
 !/studio/moon.pkg
 !/tests/studio.mjs
+!/studio/index.html
+!/studio/style.css
+!/studio/app.js
+!/studio/worker.js
+!/scripts/studio.py
