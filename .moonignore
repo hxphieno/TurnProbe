@@ -36,3 +36,8 @@
 
 !/examples/retry.jsonl
 !/examples/codex-retry.jsonl
+!/studio/
+/studio/*
+!/studio/*.mbt
+!/studio/moon.pkg
+!/tests/studio.mjs

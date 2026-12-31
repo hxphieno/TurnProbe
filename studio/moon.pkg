@@ -1,0 +1,12 @@
+import {
+  "moonbitlang/core/json",
+  "hxphieno/turnprobe" @probe,
+}
+
+supported_targets = "-all+js"
+
+options(
+  link: { "js": { "format": "esm" } },
+)
+
+pkgtype(kind: "foreign_library")
